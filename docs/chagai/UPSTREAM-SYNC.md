@@ -1,0 +1,47 @@
+# Staying on top of upstream Element X
+
+The fork follows `element-hq/element-x-android` release tags (`vYY.MM.N`, weekly). A weekly job
+on the server (`~/matrix-os/bin/upstream-sync.py`, Monday 05:00) fetches the newest tag,
+trial-merges it onto `chagai/main` in a throwaway worktree, and — when the merge is clean — keeps
+a **local** branch `upstream-merge/<tag>` and runs the unit tests of our own modules. It never
+pushes or releases. Conflict resolutions made once are remembered (`git rerere`, trained from our
+past merge commits), so the same hunk resolves itself next time.
+
+Applying a report: `git checkout chagai/main && git merge upstream-merge/<tag>` (or resolve the
+listed conflicts by hand), walk the checklist below, then `./release.sh --notes "Based on Element X <tag>"`.
+
+## Feature checklist (what must survive every upstream merge)
+
+| # | Feature (see FEATURES.md) | Automated check | Manual check on the phone / emulator |
+|---|---|---|---|
+| 1 | chagai.website pre-filled as the account provider | `:features:login:impl:testDebugUnitTest` | fresh install → sign-in screen offers chagai.website |
+| 2 | Installs beside Element X (`website.chagai.matrixchat`) | `aapt dump badging app-fdroid-*.apk \| grep package` | both apps installed side by side |
+| 3 | Branding (name, icons, splash, About → fork source link) | build succeeds with the branded resources | launcher label "Matrix Chat"; About screen link |
+| 4 | Call reminders — full-screen, loud alarm, Call now / Done / Snooze | `:features:callreminders:impl:testDebugUnitTest` | ring test page http://chagai.website:8777/ → alarm over lock screen (TEST-LOG-round3.md) |
+| 5 | Notes in a Matrix "📝 Notes" room + version history | `:features:notes:impl:testDebugUnitTest` | create/edit/restore a note; it appears in the room from another client |
+| 6 | Push sets itself up (pusher before verification, reachable gateway) | `:libraries:push:impl:testDebugUnitTest` | Settings → Notifications shows UnifiedPush distributor; a message wakes the phone (PUSH.md) |
+| 7 | No analytics / crash reporting, fdroid flavour only | `grep -r posthog\|sentry` keys empty in BuildTimeConfig | — |
+
+## Where our code lives (keep it this way — it is why merges are small)
+- **Own modules** (never conflict): `features/callreminders/{api,impl}`, `features/notes/{api,impl}`,
+  `tools/chagai/`, `docs/chagai/`, `CHANGELOG-chagai.md`, `feature.sh`, `release.sh`, `env.sh`.
+- **Config over code**: branding/server/keys in `plugins/src/main/kotlin/config/BuildTimeConfig.kt`
+  and `Versions.kt`; resources in `app/src/main/res`.
+- **Never rename internal packages** (BRANDING.md §7).
+
+## Hot spots — upstream files we edit (watch these on every merge)
+| File | Why we touch it | Lines |
+|---|---|---|
+| `app/build.gradle.kts` | applicationId, signing, version suffix | +21/-1 |
+| `appnav/build.gradle.kts` | depend on our two feature modules | +2 — **conflicted with v26.10.0** |
+| `appnav/.../loggedin/LoggedInPresenter.kt` | start the reminder/notes session observers | +18/-17 |
+| `appnav/.../session/MatrixSessionCache.kt` (+ tests) | hook our observers into session lifecycle | small |
+| `plugins/.../config/BuildTimeConfig.kt`, `plugins/.../Versions.kt` | branding, server, version | +17/-12, +13/-2 |
+| `features/login/.../AccountProviderDataSource.kt`, `onboarding/*` | default provider | +3/-3 |
+| `libraries/push/impl/.../DefaultPushService.kt`, `pushproviders/unifiedpush/.../UnifiedPushConfig.kt` | push self-setup, gateway | +11/-2, +20 |
+| `features/preferences/.../ElementLegal.kt`, `NotificationSettingsState.kt` | About link, push status | small |
+| `features/login/impl/src/main/res/values-*/translations.xml` | branded strings — **conflicted (values-ro) with v26.10.0**; prefer `values/strings_chagai.xml` overrides over editing upstream translation files | — |
+| `app/src/main/AndroidManifest.xml` | intent/scheme | +1/-1 |
+
+Rule of thumb for new work: a new module or a new file first; an upstream file only for a
+one-line hook, and record it in this table.
