@@ -28,7 +28,8 @@ ARTIFACTS="${BUILD_ROOT}/artifacts"
 PUBLIC_DIR="/matrix/static-files/public/matrix-chat"
 PUBLIC_URL="https://chagai.website/matrix-chat"
 CREDS="${BUILD_ROOT}/keystore/chagai-release.creds"
-SELF_CHAT_ROOM='!eBmyiTBQmVtMLbhYyU:chagai.website'
+. /home/claude/matrix-os/lib/selfroom.sh   # ONE place for the self-chat room id
+SELF_CHAT_ROOM="$(self_room)"
 SEND_SH="/home/claude/matrix-os/bin/send.sh"
 VERSIONS_KT="plugins/src/main/kotlin/Versions.kt"
 CHANGELOG="CHANGELOG-chagai.md"
