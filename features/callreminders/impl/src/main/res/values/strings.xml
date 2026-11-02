@@ -99,4 +99,7 @@
         <item quantity="one">%1$d hour</item>
         <item quantity="other">%1$d hours</item>
     </plurals>
+
+    <string name="call_reminders_ring_late_title">A ring arrived too late to ring</string>
+    <string name="call_reminders_ring_late_body">%1$s — sent %2$s; the phone only received it now, so it stayed quiet.</string>
 </resources>

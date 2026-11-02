@@ -15,6 +15,7 @@ import dev.zacsweers.metro.ContributesBinding
 import io.element.android.features.callreminders.api.CallReminderSessionObserver
 import io.element.android.features.callreminders.impl.notifications.CallReminderNotifications
 import io.element.android.features.callreminders.impl.parser.CallReminderParser
+import io.element.android.features.callreminders.impl.remote.RemoteRing
 import io.element.android.features.callreminders.impl.scheduler.CallReminderScheduler
 import io.element.android.features.callreminders.impl.store.CallReminderSettings
 import io.element.android.features.callreminders.impl.store.CallReminderStore
@@ -98,11 +99,20 @@ class DefaultCallReminderSessionObserver(
     }
 
     private fun consider(summary: RoomSummary) {
-        val body = (summary.latestEvent as? LatestEventValue.Remote)
-            ?.content
-            ?.let { it as? MessageContent }
-            ?.body
-            ?: return
+        val latest = summary.latestEvent as? LatestEventValue.Remote ?: return
+        val body = (latest.content as? MessageContent)?.body ?: return
+        if (RemoteRing.looksLikeRing(body)) {
+            // The sync-side half of the server-asked ring; push is the other. Whichever arrives
+            // first rings, the other finds the ledger entry and stops. See [RemoteRing].
+            RemoteRing.handle(
+                context = context,
+                body = body,
+                roomId = summary.roomId.value,
+                senderId = latest.senderId.value,
+                sessionUserId = matrixClient.sessionId.value,
+            )
+            return
+        }
         if (!CallReminderParser.looksLikeReminder(body)) return
 
         val reminder = CallReminderParser.fromBody(

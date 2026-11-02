@@ -73,6 +73,12 @@
             android:enabled="true"
             android:exported="false" />
 
+        <!-- The push pipeline hands "ring now" events over here; see RemoteRingReceiver. -->
+        <receiver
+            android:name=".receivers.RemoteRingReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
         <receiver
             android:name=".receivers.BootCompletedReceiver"
             android:enabled="true"
