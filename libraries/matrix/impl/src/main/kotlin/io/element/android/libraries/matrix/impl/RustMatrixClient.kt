@@ -64,6 +64,7 @@ import io.element.android.libraries.matrix.impl.notificationsettings.RustNotific
 import io.element.android.libraries.matrix.impl.oauth.toRustAction
 import io.element.android.libraries.matrix.impl.pushers.RustPushersService
 import io.element.android.libraries.matrix.impl.room.GetRoomResult
+import io.element.android.libraries.matrix.impl.room.GhostRoomSweeper
 import io.element.android.libraries.matrix.impl.room.NotJoinedRustRoom
 import io.element.android.libraries.matrix.impl.room.RoomContentForwarder
 import io.element.android.libraries.matrix.impl.room.RoomInfoMapper
@@ -102,6 +103,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -144,6 +146,9 @@ import org.matrix.rustcomponents.sdk.RoomPreset as RustRoomPreset
 import org.matrix.rustcomponents.sdk.SyncService as ClientSyncService
 
 @Suppress("LargeClass")
+// Chagai fork: give the first sync a moment before comparing with the server.
+private const val GHOST_ROOM_SWEEP_DELAY_MS = 20_000L
+
 class RustMatrixClient(
     override val sessionPaths: SessionPaths,
     val innerClient: Client,
@@ -323,6 +328,13 @@ class RustMatrixClient(
 
         // Schedule regular database vacuuming to ensure DB performance remains optimal
         scheduleDatabaseVacuum()
+
+        // Chagai fork: drop rooms the server says we left while we weren't syncing (see GhostRoomSweeper).
+        sessionCoroutineScope.launch {
+            delay(GHOST_ROOM_SWEEP_DELAY_MS)
+            runCatchingExceptions { GhostRoomSweeper(innerClient, sessionDispatcher).sweep() }
+                .onFailure { Timber.w(it, "GhostRoomSweeper failed") }
+        }
     }
 
     private suspend fun setupUserProfile() {
