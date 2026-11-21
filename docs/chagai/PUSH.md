@@ -123,6 +123,38 @@ so you can always see *which* app is carrying your notifications.
 
 ---
 
+## Two routes: Firebase (gplay flavour) and UnifiedPush (2026-11-21)
+
+From 2026-11-21 the fork can be built as the **gplay** flavour, which carries *both* push
+providers side by side; the user picks one in **Settings → Notifications → Push notification
+method**. `./release.sh` picks gplay automatically once the Firebase overlay exists, else fdroid.
+
+```
+ Firebase route                                   UnifiedPush route
+ Synapse ─POST─▶ mx.chagai.website/sygnal          Synapse ─POST─▶ matrix.gateway.unifiedpush.org
+   (his own Sygnal, holds the FCM key)               ─▶ ntfy.sh ─▶ ntfy app on the phone
+   ─▶ Google FCM ─▶ Play services ─▶ Matrix Chat      ─▶ Matrix Chat
+```
+
+What the fork changes for it (config only, no upstream logic touched):
+
+| File | Change |
+|---|---|
+| `app/src/gplay/res/values/firebase_chagai.xml` | **generated** by `tools/chagai/firebase_overlay.py <google-services.json>`; app resources beat the library's, so Element's `vector-alpha` project is replaced without editing upstream files |
+| `FirebaseConfig.PUSHER_HTTP_URL` | `https://mx.chagai.website/sygnal/_matrix/push/v1/notify` (matrix.org's Sygnal only knows Element's own Firebase project) |
+| `release.sh` | `--flavor gplay|fdroid` (default gplay when the overlay exists) and `--no-push` |
+
+Server side: Sygnal v0.17.0 runs from the playbook at path `/sygnal` on `mx.chagai.website` (no
+new DNS/cert). The FCM app `website.chagai.matrixchat` needs the Firebase **service-account** key
+in `/matrix/sygnal/data/firebase-service-account.json`; the one-shot
+`~/matrix-os/staged/fcm-push-20261121/finish.sh` installs it, adds the Sygnal app, regenerates the
+overlay and commits it. Without the overlay, gplay must not be shipped: it would talk to Element's
+Firebase project and every FCM registration would fail.
+
+Note (2026-11-21): `ntfy.sh` **is** reachable again from the host (IPv4 + IPv6) and from inside
+the Synapse container. The forced public UnifiedPush gateway is kept anyway — it works, and it
+removes the dependency on this box's flaky route to ntfy.sh.
+
 ## On the phone — the setup, once
 
 1. Install a UnifiedPush distributor. **ntfy** (F-Droid or Play) is the one in use here.
