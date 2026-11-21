@@ -2,6 +2,15 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.13 — 2026-11-21
+
+- Notifications now show the Matrix Chat [m] icon instead of Element's
+- Website ping (callbot): new Open link button that opens the real call link
+- New per-chat setting (chat → Notifications): Notify / Ring like a call — rings full screen with swipe to Open link or Dismiss, stops after 40 s
+- WhatsApp (and Signal/Telegram/Messenger) incoming calls show a call screen with Open WhatsApp / Dismiss (switch in Call reminders settings)
+- Notifications disappear when you read the chat somewhere else (Cinny, Element, WhatsApp), even with the app closed
+- Server ring requests start reliably through the alarm clock
+
 ## 26.09.4-chagai.12 — 2026-11-21
 
 - Chats that were deleted on the server while the app was closed no longer stick around in your chat list forever. Example: the old duplicate WhatsApp chat with Elisheva that stayed 'unread' since 30 Oct. About 20 seconds after the app opens, it checks with the server and drops any chat you're no longer in. Also includes 'ring from the server': the website's call button and the reminder system can now ring this app like an alarm.
