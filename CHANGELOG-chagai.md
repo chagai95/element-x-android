@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.16 — 2026-11-21
+
+- Notifications and calls keep arriving with the app closed: if the server drops the phone's push link, the app now restores it by itself within about 15 minutes (before: only when you opened the app). Chats read elsewhere are cleared more reliably, including threads and whenever the app syncs. Call reminders now shows a 'Can a call wake this phone?' checklist with one-tap fixes (full-screen call screen, battery, alarms, Xiaomi lock-screen settings).
+
 ## 26.09.4-chagai.15 — 2026-11-21
 
 - Fixed: a chat you read somewhere else (Cinny, Element, WhatsApp) now also clears its notification on the phone while other chats are still unread, even with the app closed.
