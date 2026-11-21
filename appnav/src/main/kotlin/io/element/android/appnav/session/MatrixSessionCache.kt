@@ -21,6 +21,7 @@ import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.MatrixClientProvider
 import io.element.android.libraries.matrix.api.auth.MatrixAuthenticationService
 import io.element.android.libraries.matrix.api.core.SessionId
+import io.element.android.libraries.push.api.chagai.PushSessionObserver
 import io.element.android.services.analytics.api.AnalyticsService
 import io.element.android.services.analyticsproviders.api.AnalyticsUserData
 import kotlinx.coroutines.sync.Mutex
@@ -47,6 +48,8 @@ class MatrixSessionCache(
     // Chagai fork: notes live in a Matrix room, so they sync for the same reason messages do.
     // The observer resolves that room, reads it into the local store and drains the outbox.
     private val notesSessionObserverFactory: NotesSessionObserver.Factory,
+    // Chagai fork: keeps the pusher alive and clears notifications of chats read elsewhere.
+    private val pushSessionObserverFactory: PushSessionObserver.Factory,
 ) : MatrixClientProvider {
     private val sessionIdsToMatrixSession = ConcurrentHashMap<SessionId, InMemoryMatrixSession>()
     private val restoreMutex = Mutex()
@@ -136,6 +139,10 @@ class MatrixSessionCache(
             sessionCoroutineScope = matrixClient.sessionCoroutineScope,
         ).start()
         notesSessionObserverFactory.create(
+            matrixClient = matrixClient,
+            sessionCoroutineScope = matrixClient.sessionCoroutineScope,
+        ).start()
+        pushSessionObserverFactory.create(
             matrixClient = matrixClient,
             sessionCoroutineScope = matrixClient.sessionCoroutineScope,
         ).start()

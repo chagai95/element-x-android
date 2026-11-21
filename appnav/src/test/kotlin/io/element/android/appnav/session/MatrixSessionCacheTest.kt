@@ -15,6 +15,7 @@ import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.test.A_SESSION_ID
 import io.element.android.libraries.matrix.test.FakeMatrixClient
 import io.element.android.libraries.matrix.test.auth.FakeMatrixAuthenticationService
+import io.element.android.libraries.push.api.chagai.PushSessionObserver
 import io.element.android.services.analytics.test.FakeAnalyticsService
 import io.element.android.services.appnavstate.test.FakeAppForegroundStateService
 import io.element.android.tests.testutils.testCoroutineDispatchers
@@ -133,6 +134,7 @@ class MatrixSessionCacheTest {
         analyticsService = analyticsService,
         callReminderSessionObserverFactory = FakeCallReminderSessionObserver.Factory(),
         notesSessionObserverFactory = FakeNotesSessionObserver.Factory(),
+        pushSessionObserverFactory = PushSessionObserver.Factory { _, _ -> PushSessionObserver {} },
     )
 
     private fun TestScope.createSyncOrchestratorFactory(): SyncOrchestrator.Factory {

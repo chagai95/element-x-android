@@ -100,7 +100,10 @@ fun CallRemindersScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
+            // Fork: what keeps a call from waking the phone, on top while anything is missing.
+            if (!showSettings) item { RingReadinessSection(onlyWhenSomethingIsMissing = true) }
             if (showSettings) {
+                item { RingReadinessSection(onlyWhenSomethingIsMissing = false) }
                 item { SoundSection(settings, onSettingChange, onTestRing, onPreviewTone, onOpenDoNotDisturbSettings) }
                 item { SettingsSection(settings, onSettingChange) }
                 item { IncomingRingSection(settings, onSettingChange, onTestCallScreen) }

@@ -29,4 +29,16 @@
     <string name="incoming_ring_setting_bridged_subtitle">"Incoming call. Use the WhatsApp app to answer" shows a call screen with Open WhatsApp and Dismiss, ringing with your ringtone.</string>
     <string name="incoming_ring_setting_test">Test the call screen</string>
     <string name="incoming_ring_setting_test_subtitle">Rings like a website visitor would. To make a chat ring: open the chat → Notifications → Ring like a call.</string>
+    <string name="ring_readiness_title">Can a call wake this phone?</string>
+    <string name="ring_readiness_all_good">Yes, everything Android lets the app check is in place.</string>
+    <string name="ring_readiness_full_screen">Allow the full-screen call screen</string>
+    <string name="ring_readiness_full_screen_subtitle">Needed so a call turns the screen on over the lock screen. Tap, then switch on "Allow full screen notifications".</string>
+    <string name="ring_readiness_notifications">Allow notifications</string>
+    <string name="ring_readiness_notifications_subtitle">Calls and messages can\'t reach you while notifications are off. Tap to switch them on.</string>
+    <string name="ring_readiness_battery">Battery: no restrictions</string>
+    <string name="ring_readiness_battery_subtitle">Lets a call ring at once with the app closed and the phone asleep. Tap, then allow.</string>
+    <string name="ring_readiness_alarms">Allow alarms</string>
+    <string name="ring_readiness_alarms_subtitle">The backup way to start the ring when Android blocks it. Tap, then switch on "Allow setting alarms".</string>
+    <string name="ring_readiness_xiaomi">Xiaomi: lock screen, pop-ups and Autostart</string>
+    <string name="ring_readiness_xiaomi_subtitle">Android can\'t check these. Tap, then switch on "Show on Lock screen" and "Display pop-up windows while running in the background", and in the app\'s page turn on "Autostart".</string>
 </resources>

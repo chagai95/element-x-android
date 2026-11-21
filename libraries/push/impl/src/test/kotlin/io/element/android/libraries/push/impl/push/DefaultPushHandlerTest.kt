@@ -300,6 +300,7 @@ class DefaultPushHandlerTest {
                 appForegroundStateService = FakeAppForegroundStateService(),
                 activeNotificationsProvider = FakeActiveNotificationsProvider(),
                 notificationCleaner = notificationCleaner,
+                systemClock = systemClock,
             ),
         )
     }
