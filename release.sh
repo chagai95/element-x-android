@@ -13,6 +13,10 @@
 #      ./release.sh --no-send            # do not message WhatsApp
 #      ./release.sh --no-publish         # build + verify only, keep it local
 #      ./release.sh --universal          # also build/publish the all-ABI APK
+#      ./release.sh --flavor fdroid      # UnifiedPush only, no Google code at all
+#      ./release.sh --flavor gplay       # Firebase (FCM via his Sygnal) + UnifiedPush
+#                                        # default: gplay when the Firebase overlay exists
+#      ./release.sh --no-push            # do not push the tag/branch to GitHub
 #
 #  Everything heavy runs under nice/ionice with a capped Gradle, because this
 #  server also runs Chagai's live Matrix stack, bridges, dashboard and Ollama.
@@ -34,13 +38,15 @@ SEND_SH="/home/claude/matrix-os/bin/send.sh"
 VERSIONS_KT="plugins/src/main/kotlin/Versions.kt"
 CHANGELOG="CHANGELOG-chagai.md"
 
-BUMP=1 ; SEND=1 ; PUBLISH=1 ; UNIVERSAL=0 ; NOTES=""
+BUMP=1 ; SEND=1 ; PUBLISH=1 ; UNIVERSAL=0 ; NOTES="" ; FLAVOR="" ; PUSH=1
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-bump)    BUMP=0;      shift;;
     --no-send)    SEND=0;      shift;;
     --no-publish) PUBLISH=0;   shift;;
     --universal)  UNIVERSAL=1; shift;;
+    --flavor)     FLAVOR="$2"; shift 2;;
+    --no-push)    PUSH=0;      shift;;
     --notes)      NOTES="$2";  shift 2;;
     -h|--help)    sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
     *) echo "unknown arg: $1" >&2; exit 2;;
@@ -48,6 +54,20 @@ while [ $# -gt 0 ]; do
 done
 
 say() { printf '\n\033[1;36m== %s\033[0m\n' "$*"; }
+
+# Flavour: gplay = Firebase + UnifiedPush (user picks in Settings → Notifications), fdroid =
+# UnifiedPush only. gplay is only correct with Chagai's own Firebase overlay in place —
+# without it the build would carry Element's Firebase project, which cannot work here.
+if [ -z "$FLAVOR" ]; then
+  if python3 tools/chagai/firebase_overlay.py --check >/dev/null 2>&1; then FLAVOR=gplay; else FLAVOR=fdroid; fi
+fi
+case "$FLAVOR" in
+  fdroid) ;;
+  gplay)  python3 tools/chagai/firebase_overlay.py --check || exit 1 ;;
+  *) echo "unknown flavor: $FLAVOR (gplay|fdroid)" >&2; exit 2;;
+esac
+FLAVOR_CAP="$(printf '%s' "${FLAVOR:0:1}" | tr a-z A-Z)${FLAVOR:1}"
+echo "flavour: ${FLAVOR}"
 
 # --- 0. Guard: never start a heavy build while the box is already loaded ------
 LOAD="$(awk '{print int($1)}' /proc/loadavg)"
@@ -75,7 +95,7 @@ echo "  version      ${VERSION}"
 echo "  version code ${VERSION_CODE}  (x10 + abi code in the APK)"
 
 # --- 2. Build -----------------------------------------------------------------
-say "Build (signed release APK, fdroid flavour, capped + niced)"
+say "Build (signed release APK, ${FLAVOR} flavour, capped + niced)"
 # shellcheck source=/dev/null
 source <(grep -E '^(keystore|alias|storepass|keypass)=' "$CREDS")
 GRADLE_ARGS=(
@@ -85,11 +105,11 @@ GRADLE_ARGS=(
   -Pchagai.keyAlias="$alias"
   -Pchagai.keyPassword="$keypass"
 )
-"${NICE[@]}" ./gradlew "${GRADLE_ARGS[@]}" :app:assembleFdroidRelease
+"${NICE[@]}" ./gradlew "${GRADLE_ARGS[@]}" :app:assemble${FLAVOR_CAP}Release
 
-OUT="app/build/outputs/apk/fdroid/release"
-APK_ARM64="${OUT}/app-fdroid-arm64-v8a-release.apk"
-APK_UNIV="${OUT}/app-fdroid-universal-release.apk"
+OUT="app/build/outputs/apk/${FLAVOR}/release"
+APK_ARM64="${OUT}/app-${FLAVOR}-arm64-v8a-release.apk"
+APK_UNIV="${OUT}/app-${FLAVOR}-universal-release.apk"
 [ -f "$APK_ARM64" ] || { echo "expected APK not found: $APK_ARM64" >&2; ls -la "$OUT" >&2; exit 1; }
 
 # --- 3. Verify ----------------------------------------------------------------
@@ -206,7 +226,7 @@ if [ -d "$MIRROR" ]; then
     #
     # This matters beyond convenience — Element X is AGPL-3.0 and the About screen offers
     # the source at that URL, so the repo has to carry whatever is installed.
-    if git -C "$MIRROR" remote get-url fork >/dev/null 2>&1; then
+    if [ "$PUSH" -eq 1 ] && git -C "$MIRROR" remote get-url fork >/dev/null 2>&1; then
       if git -C "$MIRROR" push -q fork \
           "refs/heads/chagai/main:refs/heads/chagai/main" "refs/tags/${TAG}" 2>/dev/null; then
         echo "  pushed chagai/main + ${TAG} to GitHub"
