@@ -20,11 +20,14 @@ import io.element.android.libraries.matrix.test.AN_EVENT_ID
 import io.element.android.libraries.matrix.test.A_ROOM_ID
 import io.element.android.libraries.matrix.test.A_SECRET
 import io.element.android.libraries.matrix.test.A_USER_ID
+import io.element.android.libraries.matrix.test.FakeMatrixClientProvider
 import io.element.android.libraries.matrix.test.core.aBuildMeta
 import io.element.android.libraries.push.impl.db.PushRequest
 import io.element.android.libraries.push.impl.history.FakePushHistoryService
 import io.element.android.libraries.push.impl.history.PushHistoryService
 import io.element.android.libraries.push.impl.notifications.FakeNotificationResultProcessor
+import io.element.android.libraries.push.impl.notifications.chagai.ReadElsewhere
+import io.element.android.libraries.push.impl.notifications.fake.FakeActiveNotificationsProvider
 import io.element.android.libraries.push.impl.test.DefaultTestPush
 import io.element.android.libraries.push.impl.troubleshoot.DiagnosticPushHandler
 import io.element.android.libraries.push.impl.workmanager.FakeSyncPendingNotificationsRequestBuilder
@@ -38,6 +41,7 @@ import io.element.android.libraries.pushstore.test.userpushstore.clientsecret.Fa
 import io.element.android.libraries.workmanager.api.WorkManagerRequestBuilder
 import io.element.android.libraries.workmanager.test.FakeWorkManagerScheduler
 import io.element.android.services.analytics.test.FakeAnalyticsService
+import io.element.android.services.appnavstate.test.FakeAppForegroundStateService
 import io.element.android.services.toolbox.test.systemclock.FakeSystemClock
 import io.element.android.tests.testutils.lambda.lambdaError
 import io.element.android.tests.testutils.lambda.lambdaRecorder
@@ -232,16 +236,14 @@ class DefaultPushHandlerTest {
     }
 
     @Test
-    fun `fork - a badge push with unread left dismisses only the rooms now read`() = runTest {
-        val clearRead = lambdaRecorder<SessionId, Unit> { }
+    fun `fork - a badge push with unread left and no notification shown clears nothing`() = runTest {
+        // FakeNotificationCleaner's default lambdas throw if called. The rest is in ReadElsewhereTest.
         val handler = createDefaultPushHandler(
             incrementPushCounterResult = {},
             pushHistoryService = FakePushHistoryService(onPushReceivedResult = { _, _, _, _, _, _, _ -> }),
             pushClientSecret = FakePushClientSecret(getUserIdFromSecretResult = { A_USER_ID }),
-            notificationCleaner = FakeNotificationCleaner(clearReadRoomsNotificationsLambda = clearRead),
         )
         handler.handleInvalid("UnifiedPush - secret", """{"notification":{"counts":{"unread":3}}}""")
-        clearRead.assertions().isCalledOnce().with(value(A_USER_ID))
     }
 
     @Test
@@ -293,7 +295,12 @@ class DefaultPushHandlerTest {
                 FakeSyncPendingNotificationsRequestBuilder()
             },
             dispatchers = dispatchers,
-            notificationCleaner = notificationCleaner,
+            readElsewhere = ReadElsewhere(
+                matrixClientProvider = FakeMatrixClientProvider(),
+                appForegroundStateService = FakeAppForegroundStateService(),
+                activeNotificationsProvider = FakeActiveNotificationsProvider(),
+                notificationCleaner = notificationCleaner,
+            ),
         )
     }
 }
