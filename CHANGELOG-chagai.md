@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.15 — 2026-11-21
+
+- Fixed: a chat you read somewhere else (Cinny, Element, WhatsApp) now also clears its notification on the phone while other chats are still unread, even with the app closed.
+
 ## 26.09.4-chagai.14 — 2026-11-21
 
 - Fixed: after a quick reply then Mark as read, an empty 'Matrix Chat' notification no longer stays behind. Fixed: tapping a notification after a quick reply no longer shows 'Sorry, an error occurred'. Notifications of chats read elsewhere at 0 unread now really all go. Settings → Report a problem now sends logs to your own server (never to Element).
