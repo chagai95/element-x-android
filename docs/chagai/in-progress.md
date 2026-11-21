@@ -1,12 +1,12 @@
-# In progress: callbot chat: open link and ring like a call
+# In progress: clear notifications when a chat is read elsewhere
 
-Branch: `chagai/feat/callbot-chat-open-link-and-ring-like-a-call`
+Branch: `chagai/fix/clear-notifications-when-a-chat-is-read-elsewhere`
 Started: 2026-11-21
 
 ## What it should do
 
-- callbot chat: open link and ring like a call
+- clear notifications when a chat is read elsewhere
 
 ## Changelog entry (paste into ./release.sh --notes)
 
-callbot chat: open link and ring like a call
+clear notifications when a chat is read elsewhere

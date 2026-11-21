@@ -48,6 +48,8 @@ listed conflicts by hand), walk the checklist below, then `./release.sh --notes 
 | `features/login/impl/src/main/res/values-*/translations.xml` | branded strings — **conflicted (values-ro) with v26.10.0**; prefer `values/strings_chagai.xml` overrides over editing upstream translation files | — |
 | `app/src/main/AndroidManifest.xml` | intent/scheme | +1/-1 |
 | `libraries/push/impl/.../model/NotifiableMessageEvent.kt`, `DefaultNotifiableEventResolver.kt`, `factories/NotificationCreator.kt` | callbot link (`linkUrl`) + Open link action | +2, +1, +8 |
+| `libraries/push/impl/.../push/DefaultPushHandler.kt` (+ `DefaultPushHandlerTest` factory) | badge push clears read notifications | +25 |
+| cherry-pick `b76548f9a2` (from v26.10.0) | read-elsewhere dismissal | identical to upstream — git will see it as already applied |
 | `features/roomdetails/impl/.../notificationsettings/RoomNotificationSettings{Node,View}.kt` | per-chat "Ring like a call" slot | +15, +7 |
 
 Rule of thumb for new work: a new module or a new file first; an upstream file only for a

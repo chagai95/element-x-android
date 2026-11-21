@@ -14,12 +14,14 @@ import dev.zacsweers.metro.SingleIn
 import io.element.android.libraries.core.coroutine.CoroutineDispatchers
 import io.element.android.libraries.core.log.logger.LoggerTag
 import io.element.android.libraries.core.meta.BuildMeta
+import io.element.android.libraries.push.api.notifications.NotificationCleaner
 import io.element.android.libraries.push.impl.db.PushRequest
 import io.element.android.libraries.push.impl.history.PushHistoryService
 import io.element.android.libraries.push.impl.history.onDiagnosticPush
 import io.element.android.libraries.push.impl.history.onInvalidPushReceived
 import io.element.android.libraries.push.impl.history.onUnableToRetrieveSession
 import io.element.android.libraries.push.impl.notifications.NotificationResultProcessor
+import io.element.android.libraries.push.impl.notifications.chagai.CountOnlyPush
 import io.element.android.libraries.push.impl.test.DefaultTestPush
 import io.element.android.libraries.push.impl.troubleshoot.DiagnosticPushHandler
 import io.element.android.libraries.push.impl.workmanager.SyncPendingNotificationsRequestBuilder
@@ -56,6 +58,8 @@ class DefaultPushHandler(
     private val syncPendingNotificationsRequestFactory: SyncPendingNotificationsRequestBuilder.Factory,
     resultProcessor: NotificationResultProcessor,
     private val dispatchers: CoroutineDispatchers,
+    // Fork (Matrix Chat): clear notifications of chats read on another device, see CountOnlyPush.
+    private val notificationCleaner: NotificationCleaner,
 ) : PushHandler {
     init {
         resultProcessor.start()
@@ -96,6 +100,24 @@ class DefaultPushHandler(
     override suspend fun handleInvalid(providerInfo: String, data: String) = withContext(dispatchers.computation) {
         incrementPushDataStore.incrementPushCounter()
         pushHistoryService.onInvalidPushReceived(providerInfo, data)
+        clearIfReadElsewhere(providerInfo, data)
+    }
+
+    /**
+     * Fork (Matrix Chat): a count-only "badge" push means a room was read somewhere else. At 0
+     * unread nothing can still need a notification, so they all go; otherwise the rooms that are
+     * now read (by the client's own room info) are dismissed.
+     */
+    private suspend fun clearIfReadElsewhere(providerInfo: String, data: String) {
+        val unread = CountOnlyPush.unreadCount(data) ?: return
+        val secret = CountOnlyPush.clientSecretFrom(providerInfo) ?: return
+        val userId = pushClientSecret.getUserIdFromSecret(secret) ?: return
+        Timber.tag(loggerTag.value).d("Badge push: %d unread; clearing read notifications", unread)
+        if (unread == 0) {
+            notificationCleaner.clearAllMessagesEvents(userId)
+        } else {
+            notificationCleaner.clearReadRoomsNotifications(userId)
+        }
     }
 
     /**
