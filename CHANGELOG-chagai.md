@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.12 — 2026-11-21
+
+- Chats that were deleted on the server while the app was closed no longer stick around in your chat list forever. Example: the old duplicate WhatsApp chat with Elisheva that stayed 'unread' since 30 Oct. About 20 seconds after the app opens, it checks with the server and drops any chat you're no longer in. Also includes 'ring from the server': the website's call button and the reminder system can now ring this app like an alarm.
+
 ## 26.09.4-chagai.11 — 2026-10-14
 
 - Notifications now set themselves up. The app registers for push even if the session has not been verified yet, and it uses a push gateway the server can actually reach — the old one was unreachable from the server, so nothing was ever delivered. Settings -> Notifications now always shows which app is carrying your notifications.
