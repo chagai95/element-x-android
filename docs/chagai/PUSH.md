@@ -158,8 +158,9 @@ removes the dependency on this box's flaky route to ntfy.sh.
 ## On the phone — the setup, once
 
 1. Install a UnifiedPush distributor. **ntfy** (F-Droid or Play) is the one in use here.
-2. Open ntfy once and let it run. Leave its own server setting on the default `ntfy.sh` unless
-   you have a self-hosted one (see below). It needs **no account and no subscription** to act as
+2. Open ntfy once and let it run. Own server: Settings → Manage users → add
+   `https://matrix.chagai.website` / `chagai` / password, then Settings → Default server →
+   `https://matrix.chagai.website` (see "Own ntfy server"). It needs **no account and no subscription** to act as
    a distributor.
 3. Battery: Android must not kill ntfy. Settings → Apps → ntfy → Battery → **Unrestricted**.
    (On Xiaomi/HyperOS also pin it in Recents and allow Autostart.)
@@ -197,24 +198,34 @@ phone-side fiddling will help.
 
 ---
 
-## The clean long-term answer: a self-hosted ntfy
+## Own ntfy server (live since 2026-11-21 evening)
 
-The matrix-docker-ansible-deploy playbook on the box ships an `ntfy` role, currently disabled.
-Turning it on (`ntfy_enabled: true` + a DNS record for `ntfy.chagai.website` + a playbook run)
-would give a self-hosted distributor server **and** the loud-alarm channel the reminder system
-wants. Nothing in the app needs to change: point the ntfy app at the new server, and the
-endpoint host changes, so `UnifiedPushGatewayResolver` derives the new gateway on its own —
-provided the server has `base-url` set and answers the discovery request on
-`/_matrix/push/v1/notify`.
+After a ~40 min silence on 2026-11-21 (19:16–19:57 UTC; most likely ntfy.sh refused a message, the
+gateway answered `rejected`, and Synapse deleted the pusher) he approved running his own ntfy.
 
-Two things to get right on a self-hosted ntfy:
+| | |
+|---|---|
+| Server | **`https://matrix.chagai.website`** (ntfy v2.32.0, playbook role `ntfy`, container `matrix-ntfy`) |
+| Matrix gateway | `https://matrix.chagai.website/_matrix/push/v1/notify` — discovery answers `{"unifiedpush":{"gateway":"matrix"}}` |
+| Access | `auth-default-access: deny-all`; anonymous may only **write** to `up*` topics; user **`chagai`** (admin) reads. Password in `~/matrix-os/data/secrets/ntfy-chagai.txt` |
+| Why that hostname | ntfy refuses a sub-path (`base-url must not have a path`), so `mx.chagai.website/ntfy` is impossible; `matrix.chagai.website` already had an A record and Traefik served nothing there; `ntfy.chagai.website` would need a new DNS record at Gandi. |
+| Never "rejected" | `visitor-subscriber-rate-limiting` is off (default), so the 507 → `rejected` path of ntfy.sh cannot happen. The only `rejected` our ntfy gives is for a pushkey that is **not** on `matrix.chagai.website` (an ntfy.sh endpoint sent to our gateway). |
 
-- `base-url` **must** be set to the public HTTPS URL, otherwise ntfy hands out endpoints with
-  the wrong host and the gateway lookup goes nowhere.
-- Synapse must be able to reach it. If it ends up on the same host, check that the gateway URL
-  is not caught by Synapse's `ip_range_blacklist`.
+Verified 2026-11-21 with curl: health 200, LE certificate, anonymous publish to other topics 403,
+anonymous read of `up*` 403, anonymous publish to `up*` 200, user read 200, wrong password 401;
+POST notify **from inside the Synapse container** to the public URL → `{"rejected":[]}` and the
+message lands on the topic; same through `matrix.gateway.unifiedpush.org` (what chagai.16 uses).
 
-Until then the public UnifiedPush gateway + ntfy.sh is fine: neither ever sees message content.
+**chagai.16 needs no change** to use it: the forced public gateway relays to whatever endpoint the
+distributor hands out, our server included.
+
+**Next release (small, not built yet):** stop depending on the public gateway when the endpoint is
+ours. In `DefaultUnifiedPushGatewayUrlResolver.resolve()` (or `UnifiedPushConfig`): if the
+distributor endpoint starts with `https://matrix.chagai.website/`, use
+`https://matrix.chagai.website/_matrix/push/v1/notify`; otherwise keep the forced public gateway.
+Never send an ntfy.sh endpoint to our gateway (it would answer `rejected` → pusher deleted).
+`resolve()` gets `instance`, not the endpoint — read it from `UnifiedPushStore.getEndpoint(instance)`
+or pass it through from `onNewEndpoint`.
 
 One caveat worth knowing: when a gateway answers `{"rejected": [...]}` — which ntfy does with
 `507 cannot publish to UnifiedPush topic without previously active subscriber` if the ntfy app
