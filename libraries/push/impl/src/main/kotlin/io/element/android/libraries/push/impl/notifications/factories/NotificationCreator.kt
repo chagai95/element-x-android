@@ -37,6 +37,7 @@ import io.element.android.libraries.push.impl.notifications.channels.Notificatio
 import io.element.android.libraries.push.impl.notifications.debug.annotateForDebug
 import io.element.android.libraries.push.impl.notifications.factories.action.AcceptInvitationActionFactory
 import io.element.android.libraries.push.impl.notifications.factories.action.MarkAsReadActionFactory
+import io.element.android.libraries.push.impl.notifications.factories.action.OpenLinkActionFactory
 import io.element.android.libraries.push.impl.notifications.factories.action.QuickReplyActionFactory
 import io.element.android.libraries.push.impl.notifications.factories.action.RejectInvitationActionFactory
 import io.element.android.libraries.push.impl.notifications.model.FallbackNotifiableEvent
@@ -225,6 +226,13 @@ class DefaultNotificationCreator(
                 if (!roomInfo.hasSmartReplyError) {
                     val latestEventId = events.lastOrNull()?.eventId
                     addAction(quickReplyActionFactory.create(roomInfo, latestEventId, threadId))
+                }
+                // Fork (Matrix Chat): "Open link" for the website's callbot. Android's own
+                // smart "Open link" chip guesses from the plain text and picks the wrong link,
+                // so it is switched off when the real one is offered.
+                OpenLinkActionFactory.create(context, events)?.let {
+                    addAction(it)
+                    setAllowSystemGeneratedContextualActions(false)
                 }
             }
             .setTicker(tickerText)

@@ -1,12 +1,12 @@
-# In progress: matrix chat icon everywhere and a fork-differences file
+# In progress: callbot chat: open link and ring like a call
 
-Branch: `chagai/feat/matrix-chat-icon-everywhere-and-a-fork-differences-file`
+Branch: `chagai/feat/callbot-chat-open-link-and-ring-like-a-call`
 Started: 2026-11-21
 
 ## What it should do
 
-- matrix chat icon everywhere and a fork-differences file
+- callbot chat: open link and ring like a call
 
 ## Changelog entry (paste into ./release.sh --notes)
 
-matrix chat icon everywhere and a fork-differences file
+callbot chat: open link and ring like a call

@@ -1,7 +1,8 @@
 # What this fork adds
 
 Element X Android, as "Matrix Chat", plus the features below. Everything here is additive —
-no upstream feature is removed or disabled.
+no upstream feature is removed or disabled. For the merge-oriented list of every difference and
+the files it lives in, see `FORK_CHANGES.md`.
 
 ---
 
@@ -80,6 +81,17 @@ phone; the room's `m.replace` chain stays the authoritative cross-device history
 Inspired feature-by-feature by Chagai's own 2019 note app, **Supernote** — `SUPERNOTE-INVENTORY.md`
 records what it had and what came across; `NOTES.md` is the design. Implemented in
 `features/notes/{api,impl}`.
+
+## 6. Website visitors and bridged calls ring like a phone call
+
+The website's "call me" ping (from the callbot) gets an **Open link** button on its notification
+that opens the actual call link. Any chat can be set, in its **Notifications** settings, to
+**Ring like a call** (in the callbot's chat the section is called "Website visitors"): a new
+message then brings up a full-screen incoming-call screen, over the lock screen — swipe or tap
+**Open link**, or **Dismiss** — that stops by itself after 40 seconds and leaves a "Missed"
+notification. A bridge's "Incoming call. Use the WhatsApp app to answer." uses the same screen with
+**Open WhatsApp** (Signal, Telegram, Messenger, Instagram likewise), ringing with the phone's
+ringtone; switch in Call reminders → Settings. Implemented in `features/callreminders/impl/incoming`.
 
 ---
 

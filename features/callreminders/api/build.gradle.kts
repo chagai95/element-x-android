@@ -13,4 +13,8 @@ android {
 
 dependencies {
     implementation(projects.libraries.matrix.api)
+    // The per-chat "Ring like a call" section is drawn with the app's own components, so it
+    // looks like every other row of the room's notification settings.
+    implementation(projects.libraries.designsystem)
+    implementation(libs.androidx.corektx)
 }

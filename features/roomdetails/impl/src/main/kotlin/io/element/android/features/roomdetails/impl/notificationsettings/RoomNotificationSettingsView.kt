@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -41,6 +43,8 @@ fun RoomNotificationSettingsView(
     onShowGlobalNotifications: () -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
+    // Fork (Matrix Chat): the per-chat "Ring like a call" section, see RoomRingModeSection.
+    extraContent: @Composable () -> Unit = {},
 ) {
     if (state.showUserDefinedSettingStyle) {
         UserDefinedRoomNotificationSettingsView(
@@ -54,6 +58,7 @@ fun RoomNotificationSettingsView(
             modifier = modifier,
             onShowGlobalNotifications = onShowGlobalNotifications,
             onBackClick = onBackClick,
+            extraContent = extraContent,
         )
     }
 }
@@ -64,6 +69,7 @@ private fun RoomSpecificNotificationSettingsView(
     onShowGlobalNotifications: () -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
+    extraContent: @Composable () -> Unit = {},
 ) {
     Scaffold(
         modifier = modifier,
@@ -77,7 +83,8 @@ private fun RoomSpecificNotificationSettingsView(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(padding)
-                .consumeWindowInsets(padding),
+                .consumeWindowInsets(padding)
+                .verticalScroll(rememberScrollState()), // fork: room for the ring-mode section
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             val roomNotificationSettings = state.roomNotificationSettings.dataOrNull()
@@ -156,6 +163,7 @@ private fun RoomSpecificNotificationSettingsView(
                 errorMessage = { stringResource(R.string.screen_notification_settings_edit_failed_updating_default_mode) },
                 onErrorDismiss = { state.eventSink(RoomNotificationSettingsEvent.ClearRestoreDefaultError) },
             )
+            extraContent()
         }
     }
 }

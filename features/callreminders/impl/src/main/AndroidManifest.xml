@@ -35,6 +35,24 @@
             <action android:name="android.intent.action.DIAL" />
             <data android:scheme="tel" />
         </intent>
+        <!-- "Open link" on the call screen and the callbot's notification. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+        <!-- "Open WhatsApp" (and its siblings) on a bridged call: the apps that can answer.
+             Keep in step with the Bridge enum in incoming/IncomingRing.kt. -->
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
+        <package android:name="org.thoughtcrime.securesms" />
+        <package android:name="im.molly.app" />
+        <package android:name="org.telegram.messenger" />
+        <package android:name="org.telegram.messenger.web" />
+        <package android:name="org.thunderdog.challegram" />
+        <package android:name="com.facebook.orca" />
+        <package android:name="com.facebook.mlite" />
+        <package android:name="com.instagram.android" />
     </queries>
 
     <application>
@@ -46,6 +64,17 @@
             android:launchMode="singleTask"
             android:showOnLockScreen="true"
             android:taskAffinity="io.element.android.features.callreminders"
+            android:turnScreenOn="true" />
+
+        <!-- "Ring like a call": website visitors, chats set to ring, bridged calls. -->
+        <activity
+            android:name=".ui.IncomingRingActivity"
+            android:configChanges="screenSize|screenLayout|orientation|keyboardHidden|keyboard|navigation|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:showOnLockScreen="true"
+            android:taskAffinity="io.element.android.features.callreminders.incoming"
             android:turnScreenOn="true" />
 
         <activity
@@ -76,6 +105,13 @@
         <!-- The push pipeline hands "ring now" events over here; see RemoteRingReceiver. -->
         <receiver
             android:name=".receivers.RemoteRingReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
+        <!-- Incoming messages from the push pipeline, the exact-alarm trampoline and the
+             notification's Dismiss; see IncomingRingReceiver. -->
+        <receiver
+            android:name=".incoming.IncomingRingReceiver"
             android:enabled="true"
             android:exported="false" />
 

@@ -9,6 +9,8 @@
 package io.element.android.features.roomdetails.impl.notificationsettings
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import com.bumble.appyx.core.lifecycle.subscribe
 import com.bumble.appyx.core.modality.BuildContext
@@ -18,10 +20,14 @@ import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedInject
 import im.vector.app.features.analytics.plan.MobileScreen
 import io.element.android.annotations.ContributesNode
+import io.element.android.appconfig.ChagaiConfig
+import io.element.android.features.callreminders.api.ringmode.RoomRingModeSection
 import io.element.android.libraries.architecture.NodeInputs
 import io.element.android.libraries.architecture.callback
 import io.element.android.libraries.architecture.inputs
 import io.element.android.libraries.di.RoomScope
+import io.element.android.libraries.matrix.api.room.JoinedRoom
+import io.element.android.libraries.matrix.api.room.roomMembers
 import io.element.android.services.analytics.api.AnalyticsService
 
 @ContributesNode(RoomScope::class)
@@ -31,6 +37,7 @@ class RoomNotificationSettingsNode(
     @Assisted plugins: List<Plugin>,
     presenterFactory: RoomNotificationSettingsPresenter.Factory,
     private val analyticsService: AnalyticsService,
+    private val room: JoinedRoom,
 ) : Node(buildContext, plugins = plugins) {
     data class RoomNotificationSettingInput(
         val showUserDefinedSettingStyle: Boolean
@@ -61,6 +68,14 @@ class RoomNotificationSettingsNode(
             modifier = modifier,
             onShowGlobalNotifications = callback::navigateToGlobalNotificationSettings,
             onBackClick = ::navigateUp,
+            // Fork (Matrix Chat): "Notify / Ring like a call" for this chat.
+            extraContent = {
+                val members by room.membersStateFlow.collectAsState()
+                RoomRingModeSection(
+                    roomId = room.roomId.value,
+                    isWebsiteRoom = members.roomMembers().orEmpty().any { it.userId.value == ChagaiConfig.CALLBOT_USER_ID },
+                )
+            },
         )
     }
 }

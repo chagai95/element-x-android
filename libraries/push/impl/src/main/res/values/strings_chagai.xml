@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (c) 2026 Chagai Friedlander
+  ~
+  ~ SPDX-License-Identifier: AGPL-3.0-only
+  -->
+<!-- Fork-only strings, kept out of localazy.xml so a translation import never collides. -->
+<resources>
+    <string name="chagai_notification_action_open_link">Open link</string>
+</resources>
