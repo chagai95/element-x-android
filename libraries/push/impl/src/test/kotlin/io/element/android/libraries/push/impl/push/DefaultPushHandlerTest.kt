@@ -29,6 +29,7 @@ import io.element.android.libraries.push.impl.test.DefaultTestPush
 import io.element.android.libraries.push.impl.troubleshoot.DiagnosticPushHandler
 import io.element.android.libraries.push.impl.workmanager.FakeSyncPendingNotificationsRequestBuilder
 import io.element.android.libraries.push.impl.workmanager.SyncPendingNotificationsRequestBuilder
+import io.element.android.libraries.push.test.notifications.FakeNotificationCleaner
 import io.element.android.libraries.pushproviders.api.PushData
 import io.element.android.libraries.pushstore.api.clientsecret.PushClientSecret
 import io.element.android.libraries.pushstore.test.userpushstore.FakeUserPushStore
@@ -214,6 +215,46 @@ class DefaultPushHandlerTest {
             .isCalledOnce()
     }
 
+    @Test
+    fun `fork - a badge push with 0 unread clears every message notification of that account`() = runTest {
+        val clearAll = lambdaRecorder<SessionId, Unit> { }
+        val handler = createDefaultPushHandler(
+            incrementPushCounterResult = {},
+            pushHistoryService = FakePushHistoryService(onPushReceivedResult = { _, _, _, _, _, _, _ -> }),
+            pushClientSecret = FakePushClientSecret(getUserIdFromSecretResult = { A_USER_ID }),
+            notificationCleaner = FakeNotificationCleaner(clearAllMessagesEventsLambda = clearAll),
+        )
+        handler.handleInvalid(
+            "UnifiedPush - 314314e0-bb4b-430e-bdf3-6258f42ddbe0",
+            """{"notification":{"id":"","type":null,"sender":"","counts":{"unread":0},"devices":[]}}""",
+        )
+        clearAll.assertions().isCalledOnce().with(value(A_USER_ID))
+    }
+
+    @Test
+    fun `fork - a badge push with unread left dismisses only the rooms now read`() = runTest {
+        val clearRead = lambdaRecorder<SessionId, Unit> { }
+        val handler = createDefaultPushHandler(
+            incrementPushCounterResult = {},
+            pushHistoryService = FakePushHistoryService(onPushReceivedResult = { _, _, _, _, _, _, _ -> }),
+            pushClientSecret = FakePushClientSecret(getUserIdFromSecretResult = { A_USER_ID }),
+            notificationCleaner = FakeNotificationCleaner(clearReadRoomsNotificationsLambda = clearRead),
+        )
+        handler.handleInvalid("UnifiedPush - secret", """{"notification":{"counts":{"unread":3}}}""")
+        clearRead.assertions().isCalledOnce().with(value(A_USER_ID))
+    }
+
+    @Test
+    fun `fork - other invalid data clears nothing`() = runTest {
+        // FakeNotificationCleaner's default lambdas throw if called.
+        val handler = createDefaultPushHandler(
+            incrementPushCounterResult = {},
+            pushHistoryService = FakePushHistoryService(onPushReceivedResult = { _, _, _, _, _, _, _ -> }),
+        )
+        handler.handleInvalid("UnifiedPush - secret", "data")
+        handler.handleInvalid("UnifiedPush - secret", """{"notification":{"event_id":"${'$'}e","counts":{"unread":0}}}""")
+    }
+
     private fun TestScope.createDefaultPushHandler(
         incrementPushCounterResult: () -> Unit = { lambdaError() },
         userPushStore: FakeUserPushStore = FakeUserPushStore(),
@@ -230,6 +271,7 @@ class DefaultPushHandlerTest {
             stop = {},
         ),
         dispatchers: CoroutineDispatchers = testCoroutineDispatchers(),
+        notificationCleaner: FakeNotificationCleaner = FakeNotificationCleaner(),
     ): DefaultPushHandler {
         return DefaultPushHandler(
             incrementPushDataStore = object : IncrementPushDataStore {
@@ -251,6 +293,7 @@ class DefaultPushHandlerTest {
                 FakeSyncPendingNotificationsRequestBuilder()
             },
             dispatchers = dispatchers,
+            notificationCleaner = notificationCleaner,
         )
     }
 }
