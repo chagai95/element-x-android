@@ -1,13 +1,12 @@
-# In progress: firebase push via own sygnal
+# In progress: matrix chat icon everywhere and a fork-differences file
 
-Branch: `chagai/feat/firebase-push-via-own-sygnal`
+Branch: `chagai/feat/matrix-chat-icon-everywhere-and-a-fork-differences-file`
 Started: 2026-11-21
 
 ## What it should do
 
-- gplay flavour = Firebase (FCM through his own Sygnal) + UnifiedPush, user picks in Settings.
-- Firebase overlay generated from his google-services.json (pending: he must create it).
+- matrix chat icon everywhere and a fork-differences file
 
 ## Changelog entry (paste into ./release.sh --notes)
 
-Google (Firebase) push through my own server, next to ntfy — pick in Settings → Notifications
+matrix chat icon everywhere and a fork-differences file
