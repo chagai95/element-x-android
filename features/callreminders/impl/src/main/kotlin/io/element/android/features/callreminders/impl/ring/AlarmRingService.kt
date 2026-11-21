@@ -17,6 +17,7 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.media.RingtoneManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -26,6 +27,9 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.core.content.getSystemService
+import io.element.android.features.callreminders.api.ringmode.RoomRingModes
+import io.element.android.features.callreminders.impl.incoming.IncomingRing
+import io.element.android.features.callreminders.impl.incoming.IncomingRinger
 import io.element.android.features.callreminders.impl.model.CallReminder
 import io.element.android.features.callreminders.impl.notifications.CallReminderNotifications
 import io.element.android.features.callreminders.impl.store.CallReminderSettings
@@ -93,6 +97,9 @@ class AlarmRingService : Service() {
     private var previousAlarmVolume: Int? = null
     private var ringingReminderId: String? = null
 
+    /** The "ring like a call" being rung, when it is one rather than a reminder. */
+    private var ringingIncoming: IncomingRing? = null
+
     private val handler = Handler(Looper.getMainLooper())
     private var rampStep: Runnable? = null
     private var torchStep: Runnable? = null
@@ -102,6 +109,16 @@ class AlarmRingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> start(intent)
+            ACTION_START_INCOMING -> startIncoming(intent)
+            ACTION_STOP_INCOMING -> {
+                // Only ever takes down a "ring like a call" — never a reminder alarm that
+                // happens to be ringing at the same moment.
+                if (ringingIncoming != null) {
+                    stopEverything()
+                    stopForegroundCompat(removeNotification = true)
+                    stopSelf()
+                }
+            }
             ACTION_STOP -> {
                 stopEverything()
                 stopForegroundCompat(removeNotification = true)
@@ -138,6 +155,11 @@ class AlarmRingService : Service() {
         // Already ringing this one (e.g. a re-delivered broadcast): do not stack two players.
         if (ringingReminderId == reminderId && player != null) return
         if (ringingReminderId != null) stopEverything()
+        // A reminder alarm outranks a "ring like a call": take the call screen down first.
+        ringingIncoming?.let { incoming ->
+            stopEverything()
+            IncomingRinger.onTimedOut(this, incoming)
+        }
         ringingReminderId = reminderId
 
         // The notification must be up *before* anything else: startForeground has a few seconds
@@ -187,24 +209,92 @@ class AlarmRingService : Service() {
         )
     }
 
+    /**
+     * A "ring like a call" (website visitor, a chat set to ring, a bridged WhatsApp call).
+     *
+     * Same machinery as a reminder — foreground notification first, wake lock, looped tone,
+     * vibration — but bounded: it gives up after [RoomRingModes.RING_SECONDS] and leaves a
+     * quiet "missed" notification. A bridged call rings like a *phone call* (the ringtone, on the
+     * ring stream, so silent mode silences it); a website visitor or a ringing chat rings like the
+     * reminder alarm, because the user explicitly asked that chat to wake them.
+     */
+    private fun startIncoming(intent: Intent) {
+        val ring = IncomingRing.readFrom(intent) ?: return stopSelf()
+        if (ringingReminderId != null) {
+            // A reminder is ringing; do not talk over it. Show the call quietly instead.
+            runCatching {
+                androidx.core.app.NotificationManagerCompat.from(this)
+                    .notify(IncomingRinger.RING_NOTIFICATION_ID, IncomingRinger.buildRingNotification(this, ring))
+            }
+            return
+        }
+        if (ringingIncoming?.id == ring.id && player != null) return
+        if (ringingIncoming != null) stopEverything()
+        ringingIncoming = ring
+
+        val notification = IncomingRinger.buildRingNotification(this, ring, silent = true)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(IncomingRinger.RING_NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            } else {
+                startForeground(IncomingRinger.RING_NOTIFICATION_ID, notification)
+            }
+        }.onFailure {
+            Timber.e(it, "Could not go foreground for an incoming ring")
+            ringingIncoming = null
+            runCatching {
+                androidx.core.app.NotificationManagerCompat.from(this)
+                    .notify(IncomingRinger.RING_NOTIFICATION_ID, IncomingRinger.buildRingNotification(this, ring, silent = false))
+            }
+            stopSelf()
+            return
+        }
+
+        val settings = CallReminderSettings.get(this)
+        val asPhoneCall = ring.kind == IncomingRing.Kind.BridgedCall
+        val ringMillis = RoomRingModes.RING_SECONDS * 1_000L
+        acquireWakeLock(settings, ringMillis + GRACE_MILLIS)
+        startAudio(settings, gentle = false, asPhoneCall = asPhoneCall)
+        startVibration(settings, gentle = false, asPhoneCall = asPhoneCall)
+        handler.postDelayed(
+            {
+                val unanswered = ringingIncoming ?: return@postDelayed
+                Timber.d("Incoming ring %s unanswered; stopping", unanswered.id)
+                stopEverything()
+                stopForegroundCompat(removeNotification = true)
+                IncomingRinger.onTimedOut(this, unanswered)
+                stopSelf()
+            },
+            ringMillis,
+        )
+    }
+
     // ----------------------------------------------------------------------------------------
     // audio
     // ----------------------------------------------------------------------------------------
-    private fun startAudio(settings: CallReminderSettings, gentle: Boolean) {
+    private fun startAudio(settings: CallReminderSettings, gentle: Boolean, asPhoneCall: Boolean = false) {
         val manager = getSystemService<AudioManager>() ?: return
         audioManager = manager
         val tone = AlarmTone.fromId(settings.toneId)
-        val uri = tone.uri(this) ?: run {
+        // A bridged call rings with the phone's own ringtone, like any other incoming call.
+        val uri = (if (asPhoneCall) RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_RINGTONE) else null)
+            ?: tone.uri(this) ?: run {
             Timber.w("No tone to play")
             return
         }
 
         // Ring on the alarm stream unless the user has deliberately asked for a reminder to be
         // mutable by the ringer switch. The alarm stream is the one that ignores silent mode.
-        val usage = if (settings.ringInSilentMode) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_NOTIFICATION
+        // A bridged *phone call* is the exception: it rings on the ring stream, so the ringer
+        // switch and the ringer volume apply to it exactly as to a normal call.
+        val usage = when {
+            asPhoneCall -> AudioAttributes.USAGE_NOTIFICATION_RINGTONE
+            settings.ringInSilentMode -> AudioAttributes.USAGE_ALARM
+            else -> AudioAttributes.USAGE_NOTIFICATION
+        }
         val stream = if (settings.ringInSilentMode) AudioManager.STREAM_ALARM else AudioManager.STREAM_NOTIFICATION
 
-        if (settings.maxOutVolume && !gentle) raiseVolume(manager, stream)
+        if (settings.maxOutVolume && !gentle && !asPhoneCall) raiseVolume(manager, stream)
         requestFocus(manager, usage)
 
         val startFraction = if (settings.rampUpSeconds > 0) settings.rampStartPercent / 100f else 1f
@@ -327,7 +417,7 @@ class AlarmRingService : Service() {
     // ----------------------------------------------------------------------------------------
     // vibration and light
     // ----------------------------------------------------------------------------------------
-    private fun startVibration(settings: CallReminderSettings, gentle: Boolean) {
+    private fun startVibration(settings: CallReminderSettings, gentle: Boolean, asPhoneCall: Boolean = false) {
         if (!settings.vibrate) return
         val device = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             getSystemService<VibratorManager>()?.defaultVibrator
@@ -348,7 +438,9 @@ class AlarmRingService : Service() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     device.vibrate(
                         effect,
-                        android.os.VibrationAttributes.createForUsage(android.os.VibrationAttributes.USAGE_ALARM),
+                        android.os.VibrationAttributes.createForUsage(
+                            if (asPhoneCall) android.os.VibrationAttributes.USAGE_RINGTONE else android.os.VibrationAttributes.USAGE_ALARM
+                        ),
                     )
                 } else {
                     @Suppress("DEPRECATION")
@@ -400,7 +492,10 @@ class AlarmRingService : Service() {
     // ----------------------------------------------------------------------------------------
     // lifecycle
     // ----------------------------------------------------------------------------------------
-    private fun acquireWakeLock(settings: CallReminderSettings) {
+    private fun acquireWakeLock(
+        settings: CallReminderSettings,
+        timeoutMillis: Long = min(MAX_RING_MILLIS, max(settings.autoSilenceMinutes, 1) * 60_000L + GRACE_MILLIS),
+    ) {
         val manager = getSystemService<PowerManager>() ?: return
         // PARTIAL only: the screen is the full-screen activity's job, this just keeps the CPU
         // alive so the tone does not stutter or stop.
@@ -408,7 +503,7 @@ class AlarmRingService : Service() {
             manager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_LOCK_TAG).apply {
                 setReferenceCounted(false)
                 // A timeout, always: a wake lock leaked by a crash is a flat battery.
-                acquire(min(MAX_RING_MILLIS, max(settings.autoSilenceMinutes, 1) * 60_000L + GRACE_MILLIS))
+                acquire(timeoutMillis)
             }
         }.onFailure { Timber.w(it, "Could not take a wake lock") }.getOrNull()
     }
@@ -427,6 +522,7 @@ class AlarmRingService : Service() {
         runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
         wakeLock = null
         ringingReminderId = null
+        ringingIncoming = null
     }
 
     /**
@@ -465,6 +561,8 @@ class AlarmRingService : Service() {
         private const val ACTION_START = "io.element.android.features.callreminders.ring.START"
         private const val ACTION_STOP = "io.element.android.features.callreminders.ring.STOP"
         private const val ACTION_SILENCE = "io.element.android.features.callreminders.ring.SILENCE"
+        private const val ACTION_START_INCOMING = "io.element.android.features.callreminders.ring.START_INCOMING"
+        private const val ACTION_STOP_INCOMING = "io.element.android.features.callreminders.ring.STOP_INCOMING"
         private const val EXTRA_REMINDER_ID = "reminder_id"
         private const val EXTRA_GENTLE = "gentle"
         private const val WAKE_LOCK_TAG = "MatrixChat:callReminderRing"
@@ -511,6 +609,23 @@ class AlarmRingService : Service() {
             }
             false
         }
+
+        /**
+         * Start ringing for a "ring like a call". Returns false if the system refused to start
+         * the service (a background start without an exemption) — the caller then goes through
+         * an exact alarm, which is one.
+         */
+        fun ringIncoming(context: Context, ring: IncomingRing): Boolean = runCatching {
+            val intent = ring.writeTo(Intent(context, AlarmRingService::class.java).setAction(ACTION_START_INCOMING))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent) else context.startService(intent)
+            true
+        }.getOrElse { error ->
+            Timber.w(error, "Could not start the ring service for an incoming ring")
+            false
+        }
+
+        /** Stop a "ring like a call" — and only that; a ringing reminder is left alone. */
+        fun stopIncoming(context: Context) = send(context, ACTION_STOP_INCOMING)
 
         /** Stop ringing and take the alarm down. */
         fun stop(context: Context) = send(context, ACTION_STOP)

@@ -40,6 +40,10 @@ class DefaultOnNotifiableEventReceived(
             // features/callreminders/impl for the format, the trust rules and the ttl guard.
             val (rings, rest) = notifiableEvents.partition { it.isRemoteRing() }
             rings.forEach(::dispatchRemoteRing)
+            // Fork: every incoming message is also offered to the "ring like a call" screen, which
+            // decides on its own (per-chat setting, bridged "Incoming call" notices). The normal
+            // notification below is posted regardless — it is what remains after the ring.
+            rest.forEach(::offerToIncomingRing)
             defaultNotificationDrawerManager.onNotifiableEventsReceived(rest.filter { it !is NotifiableRingingCallEvent })
         }
     }
@@ -66,7 +70,33 @@ class DefaultOnNotifiableEventReceived(
         )
     }
 
+    /**
+     * Fork: same explicit-broadcast hand-over as [dispatchRemoteRing], to `IncomingRingReceiver`
+     * in callreminders/impl. **The literals mirror that receiver — change one, change the other.**
+     */
+    private fun offerToIncomingRing(event: NotifiableEvent) {
+        val message = event as? NotifiableMessageEvent ?: return
+        if (message.outGoingMessage || message.isUpdated || message.isRedacted) return
+        if (message.senderId.value == message.sessionId.value) return
+        context.sendBroadcast(
+            Intent(INCOMING_RING_ACTION).apply {
+                setClassName(context, INCOMING_RING_RECEIVER)
+                putExtra("body", message.body)
+                putExtra("room_id", message.roomId.value)
+                putExtra("room_name", message.roomName)
+                putExtra("event_id", message.eventId.value)
+                putExtra("sender_id", message.senderId.value)
+                putExtra("sender_name", message.senderDisambiguatedDisplayName)
+                putExtra("session_user_id", message.sessionId.value)
+                putExtra("timestamp", message.timestamp)
+                putExtra("link_url", message.linkUrl)
+            }
+        )
+    }
+
     private companion object {
+        const val INCOMING_RING_ACTION = "website.chagai.matrixchat.INCOMING_MESSAGE"
+        const val INCOMING_RING_RECEIVER = "io.element.android.features.callreminders.impl.incoming.IncomingRingReceiver"
         const val REMOTE_RING_MARKER = "📞 RING: "
         const val REMOTE_RING_ACTION = "website.chagai.matrixchat.REMOTE_RING"
         const val REMOTE_RING_RECEIVER = "io.element.android.features.callreminders.impl.receivers.RemoteRingReceiver"

@@ -8,7 +8,6 @@ package io.element.android.features.callreminders.impl.remote
 
 import android.app.Notification
 import android.content.Context
-import android.content.Intent
 import androidx.annotation.VisibleForTesting
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -16,6 +15,7 @@ import io.element.android.features.callreminders.impl.R
 import io.element.android.features.callreminders.impl.model.CallReminder
 import io.element.android.features.callreminders.impl.notifications.CallReminderNotifications
 import io.element.android.features.callreminders.impl.receivers.CallReminderAlarmReceiver
+import io.element.android.features.callreminders.impl.scheduler.CallReminderScheduler
 import io.element.android.features.callreminders.impl.session.CallReminderAcknowledger
 import io.element.android.features.callreminders.impl.store.CallReminderStore
 import timber.log.Timber
@@ -68,7 +68,7 @@ object RemoteRing {
     private const val REMINDER = "reminder "
 
     /** The server-side sender of website rings; the only non-self account allowed to ring. */
-    const val CALLBOT = "@callbot:chagai.website"
+    const val CALLBOT = io.element.android.appconfig.ChagaiConfig.CALLBOT_USER_ID
 
     /** Store ids for rings, next to the acknowledger's `server-` ids. */
     const val RING_ID_PREFIX = "ring-"
@@ -186,12 +186,12 @@ object RemoteRing {
             // with, say. The ledger entry keeps it from coming back again.
             return Outcome.AlreadyHandled
         }
-        context.sendBroadcast(
-            Intent(context, CallReminderAlarmReceiver::class.java).apply {
-                action = CallReminderAlarmReceiver.ACTION_RING
-                putExtra(CallReminderAlarmReceiver.EXTRA_REMINDER_ID, stored.id)
-            }
-        )
+        // Through the alarm clock, not a direct broadcast. A push (UnifiedPush in particular) is
+        // not an exemption from Android 12+'s ban on starting a foreground service from the
+        // background, so a direct start was routinely refused and the ring fell back to the
+        // quieter notification sound. An exact alarm *is* an exemption; its trigger time is the
+        // past `sent` time, which the system fires at once.
+        CallReminderScheduler(context).schedule(stored)
         Timber.tag(TAG).d("Ringing %s on the server's request", request.id)
         return Outcome.Rang
     }

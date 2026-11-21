@@ -1,5 +1,8 @@
 # Staying on top of upstream Element X
 
+> **Before resolving any conflict, read `docs/chagai/FORK_CHANGES.md`** — the complete list of
+> every intentional difference from upstream, with the files each one lives in. Keep all of them.
+
 The fork follows `element-hq/element-x-android` release tags (`vYY.MM.N`, weekly). A weekly job
 on the server (`~/matrix-os/bin/upstream-sync.py`, Monday 05:00) fetches the newest tag,
 trial-merges it onto `chagai/main` in a throwaway worktree, and — when the merge is clean — keeps
@@ -20,6 +23,8 @@ listed conflicts by hand), walk the checklist below, then `./release.sh --notes 
 | 4 | Call reminders — full-screen, loud alarm, Call now / Done / Snooze | `:features:callreminders:impl:testDebugUnitTest` | ring test page http://chagai.website:8777/ → alarm over lock screen (TEST-LOG-round3.md) |
 | 5 | Notes in a Matrix "📝 Notes" room + version history | `:features:notes:impl:testDebugUnitTest` | create/edit/restore a note; it appears in the room from another client |
 | 6 | Push sets itself up (pusher before verification, reachable gateway) | `:libraries:push:impl:testDebugUnitTest` | Settings → Notifications shows UnifiedPush distributor; a message wakes the phone (PUSH.md) |
+| 8 | Matrix Chat notification icon ("[m]", not Element's) | `app/src/main/res/drawable/ic_notification.xml` exists and wins the merge | a notification shows the [m] |
+| 9 | Callbot "Open link" action + per-chat "Ring like a call" + incoming-call screen (bridged calls → Open WhatsApp) | `:features:callreminders:impl:testDebugUnitTest` (IncomingRingDeciderTest), `:libraries:push:impl:testDebugUnitTest` (MessageLinksTest) | Settings → Call reminders → Test the call screen |
 | 7 | No analytics / crash reporting, fdroid flavour only | `grep -r posthog\|sentry` keys empty in BuildTimeConfig | — |
 
 ## Where our code lives (keep it this way — it is why merges are small)
@@ -42,6 +47,8 @@ listed conflicts by hand), walk the checklist below, then `./release.sh --notes 
 | `features/preferences/.../ElementLegal.kt`, `NotificationSettingsState.kt` | About link, push status | small |
 | `features/login/impl/src/main/res/values-*/translations.xml` | branded strings — **conflicted (values-ro) with v26.10.0**; prefer `values/strings_chagai.xml` overrides over editing upstream translation files | — |
 | `app/src/main/AndroidManifest.xml` | intent/scheme | +1/-1 |
+| `libraries/push/impl/.../model/NotifiableMessageEvent.kt`, `DefaultNotifiableEventResolver.kt`, `factories/NotificationCreator.kt` | callbot link (`linkUrl`) + Open link action | +2, +1, +8 |
+| `features/roomdetails/impl/.../notificationsettings/RoomNotificationSettings{Node,View}.kt` | per-chat "Ring like a call" slot | +15, +7 |
 
 Rule of thumb for new work: a new module or a new file first; an upstream file only for a
 one-line hook, and record it in this table.

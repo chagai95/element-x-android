@@ -62,6 +62,7 @@ dependencies {
     implementation(projects.features.securityandprivacy.api)
     implementation(projects.features.roomdetailsedit.api)
     implementation(projects.features.invitepeople.api)
+    implementation(projects.features.callreminders.api) // fork: per-chat "Ring like a call"
 
     testCommonDependencies(libs, true)
     testImplementation(projects.libraries.matrix.test)

@@ -1,0 +1,93 @@
+# Fork changes — every intentional difference from upstream Element X
+
+**The one list to read before merging upstream.** Each entry: *what* it does, *why*, and *where*
+it lives, so a merge knows what to keep. Grouped by topic; "upstream file" means a file that
+exists in element-hq/element-x-android and that we edit (those are the conflict risks —
+everything else is our own file and cannot conflict).
+
+Companion docs: `UPSTREAM-SYNC.md` (merge procedure + test checklist), `BRANDING.md` (brand
+file-by-file), `FEATURES.md` (what the user sees), `PUSH.md`, `CALL-REMINDERS.md`, `NOTES.md`.
+
+Rule for new work: **a new file or module first; an upstream file only for a one-line hook** —
+and add the hook to this list.
+
+---
+
+## 1. Identity: app id, name, version
+
+| What / why | Where |
+|---|---|
+| App id `website.chagai.matrixchat`, name "Matrix Chat" — installs beside the real Element X with its own data. | upstream: `plugins/src/main/kotlin/config/BuildTimeConfig.kt` (`APPLICATION_ID`, `APPLICATION_NAME`, `METADATA_HOST_REVERSED`, OAuth/legal URLs, `PUSHER_APP_ID_*`), `appconfig/.../ApplicationConfig.kt` |
+| Version `YY.MM.N-chagai.K` (`versionChagai`), signing from `-Pchagai.*` properties. | upstream: `plugins/src/main/kotlin/Versions.kt`, `app/build.gradle.kts` |
+| Deep-link scheme `matrixchat://` (was `elementx://`). | upstream: `libraries/deeplink/impl/.../Constants.kt` (+ its 2 tests), `app/src/main/AndroidManifest.xml`, `tools/adb/deeplink.sh` |
+| Fork-only constants (callbot user id, link-action senders, website host) in one place. | own: `appconfig/.../ChagaiConfig.kt` |
+
+## 2. Branding: icons, splash, logos
+
+| What / why | Where |
+|---|---|
+| Launcher, round, **monochrome (themed, Android 13+)** and store icons = the "[m]" mark (white m, green brackets, near-black ground). | upstream files replaced: `appicon/element/src/main/res/mipmap-*/*.webp`, `appicon/element/src/main/ic_launcher-playstore.png`, `appicon/element/src/{release,debug,nightly}/res/drawable/ic_launcher_background.xml` |
+| **Notification small icon** = the same "[m]" as a white vector silhouette (was the Element logo). Overrides `libraries/designsystem`'s `ic_notification` by having the same name in the app module, so no upstream file is edited; covers messages, the push-fetch service, calls. | own: `app/src/main/res/drawable/ic_notification.xml` (generated) |
+| Splash icon (Android 12+) = the mark in green. | own: `app/src/main/res/drawable-*dpi/ic_splash_logo.webp`; upstream: `app/src/main/res/values{,-night}/themes.xml` (1 line each) |
+| Sign-in screen logo + headline "Your Matrix, your server". | upstream files replaced: `libraries/designsystem/src/main/res/drawable{,-night}-xxhdpi/element_logo.png`; upstream: `features/login/impl/.../onboarding/OnBoardingView.kt`, `features/login/impl/src/main/res/values*/` (headline key) |
+| Store text/images. | upstream: `fastlane/metadata/android/en-US/*` |
+| About → "Source code (this fork, AGPL-3.0)" — required by the AGPL. | upstream: `features/preferences/impl/.../about/ElementLegal.kt`; own: `libraries/ui-strings/src/main/res/values/chagai_fork.xml` |
+| **All icons/bitmaps are generated** — never hand-edit them. | own: `tools/chagai/make_icons.py` |
+
+Deliberately *not* rebranded: internal `io.element.android.*` packages, module names, datastore
+names (would orphan app data and make every merge conflict). `element_pro_logo`/`element_foss_logo`
+on "sign in with Element Classic" are left — that screen is literally about the Element app.
+
+## 3. Default server
+
+| What / why | Where |
+|---|---|
+| chagai.website pre-filled and offered as the first sign-in button; matrix.org still available. | upstream: `libraries/matrix/api/.../accountprovider/AccountProvider.kt`, `features/login/impl/.../AccountProviderDataSource.kt`, `.../ConfirmAccountProviderPresenter.kt`, `.../onboarding/OnBoarding{Presenter,State,StatePreviewParam,View}.kt` |
+
+## 4. Ghost-room sweeper
+
+| What / why | Where |
+|---|---|
+| Chats deleted on the server while the app was closed stayed "joined" and unread for ever. 20 s after start the app compares with `/joined_rooms` and lets the SDK mark missing ones left. | own: `libraries/matrix/impl/.../room/GhostRoomSweeper.kt`; upstream: `libraries/matrix/impl/.../RustMatrixClient.kt` (one hook in `init`) |
+
+## 5. Call reminders (alarm-style) and ring-from-server
+
+| What / why | Where |
+|---|---|
+| A reminder to phone someone rings like a clock alarm: full screen over the lock screen, loud on the alarm stream, Call now / Done / Snooze, acks posted back to the chat. Armed in advance with `AlarmManager.setAlarmClock`. | own module: `features/callreminders/{api,impl}`; design: `CALL-REMINDERS.md` |
+| **Ring from the server**: a "📞 RING:" message from `@me` or the callbot rings now (ttl-guarded). Push hands it over by broadcast. Since chagai.13 it starts through an exact alarm (a push is not an exemption from Android 12's background foreground-service rule; an alarm is). | own: `.../callreminders/impl/remote/RemoteRing.kt`, `receivers/RemoteRingReceiver.kt`; upstream: `libraries/push/impl/.../push/OnNotifiableEventReceived.kt` (hook) |
+| Session observers started with the logged-in session. | upstream: `appnav/build.gradle.kts`, `appnav/.../loggedin/LoggedInPresenter.kt`, `appnav/.../session/MatrixSessionCache.kt` (+ tests, `appnav/src/test/.../Fake*SessionObserver.kt`) |
+| Launcher shortcuts (reminders, notes). | upstream: `app/src/main/res/xml/shortcuts.xml` |
+| Five original alarm tones. | own: `tools/chagai/make_tones.py`, `features/callreminders/impl/src/main/res/raw/*.ogg` |
+
+## 6. Website callbot + "ring like a call" (chagai.13)
+
+| What / why | Where |
+|---|---|
+| **Open link** action on notifications from the website's callbot (`ChagaiConfig.LINK_ACTION_SENDERS`), opening the real call link. The plain-text notification body drops every `href`, so the link is read from the formatted body and carried on the event (`NotifiableMessageEvent.linkUrl`). Android's own smart "Open link" chip (which guessed the wrong link) is switched off on those. | own: `libraries/push/impl/.../notifications/chagai/MessageLinks.kt`, `.../factories/action/OpenLinkActionFactory.kt`, `libraries/push/impl/src/main/res/values/strings_chagai.xml`; upstream: `.../model/NotifiableMessageEvent.kt` (+1 field with default), `.../DefaultNotifiableEventResolver.kt` (1 line), `.../factories/NotificationCreator.kt` (1 block) |
+| **Per-chat "Notify / Ring like a call"** (wording "Website visitors" in the callbot chat). Device-local setting. | own: `features/callreminders/api/.../ringmode/{RoomRingModes,RoomRingModeSection}.kt`; upstream: `features/roomdetails/impl/.../notificationsettings/RoomNotificationSettings{Node,View}.kt` (inject room + `extraContent` slot + scrollable column), `features/roomdetails/impl/build.gradle.kts` (1 dep) |
+| **Incoming-call screen** (Compose, dark, swipe-to-open + Open/Dismiss buttons, over the lock screen, rings through the call-reminder ring service, stops after 40 s leaving a "Missed" notification). Used for website visitors, ringing chats, and bridged calls ("Incoming call. Use the WhatsApp app to answer" → **Open WhatsApp**; Signal/Telegram/Messenger/Instagram recognised). | own: `features/callreminders/impl/.../incoming/*`, `.../ui/IncomingRing{Activity,Screen}.kt`, `.../ring/AlarmRingService.kt` (incoming mode), manifest `<queries>` for the bridge apps; upstream: `libraries/push/impl/.../push/OnNotifiableEventReceived.kt` (offers each message by broadcast — literal extras mirror `IncomingRingReceiver`) |
+
+## 7. Notes in Matrix
+
+| What / why | Where |
+|---|---|
+| Notes as messages in a private encrypted "📝 Notes" room; checklists, colours, search, history, widget. | own module: `features/notes/{api,impl}`; design: `NOTES.md` |
+
+## 8. Push
+
+| What / why | Where |
+|---|---|
+| Pusher registers even before the session is verified (upstream silently never registered). | upstream: `libraries/push/impl/.../DefaultPushService.kt` (+ test) |
+| UnifiedPush gateway pinned to the public one Synapse can reach. | upstream: `libraries/pushproviders/unifiedpush/.../UnifiedPushConfig.kt`, `.../UnifiedPushGatewayUrlResolver.kt` (+ test) |
+| Push method always shown in Settings → Notifications. | upstream: `features/preferences/impl/.../notifications/NotificationSettingsState.kt` |
+| gplay flavour = Firebase through his own Sygnal (`https://mx.chagai.website/sygnal/...`); Firebase project overlay generated from his google-services.json (app resources override the library's Element project). | upstream: `libraries/pushproviders/firebase/.../FirebaseConfig.kt` (`PUSHER_HTTP_URL`); own: `tools/chagai/firebase_overlay.py` → `app/src/gplay/res/values/firebase_chagai.xml`; detail `PUSH.md` |
+
+## 9. Build, release, performance
+
+| What / why | Where |
+|---|---|
+| One-command release: bump, build (capped Gradle, nice, memory watchdog), verify, publish to chagai.website/matrix-chat/, tag, mirror, optional GitHub push, WhatsApp link. `--flavor gplay|fdroid` (fdroid until the Firebase overlay exists), `--no-push`. | own: `release.sh`, `feature.sh`, `env.sh`, `tools/chagai/{publish_page.py,build-watchdog.sh}` |
+| App baseline profile (AOT for our startup path). | upstream: `app/src/main/baseline-prof.txt` (additions) |
+| No analytics/crash reporting (keys empty). | upstream: `plugins/.../BuildTimeConfig.kt` |
+| Fork docs + changelog. | own: `docs/chagai/*`, `CHANGELOG-chagai.md`, `.gitignore` (+4) |

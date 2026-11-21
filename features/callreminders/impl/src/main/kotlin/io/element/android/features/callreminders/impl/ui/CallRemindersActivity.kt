@@ -17,8 +17,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import dev.zacsweers.metro.Inject
+import io.element.android.appconfig.ChagaiConfig
 import io.element.android.compound.colors.SemanticColorsLightDark
+import io.element.android.features.callreminders.api.ringmode.RoomRingModes
 import io.element.android.features.callreminders.impl.di.CallRemindersBindings
+import io.element.android.features.callreminders.impl.incoming.IncomingRinger
 import io.element.android.features.callreminders.impl.model.CallReminder
 import io.element.android.features.callreminders.impl.notifications.CallReminderNotifications
 import io.element.android.features.callreminders.impl.receivers.CallReminderActionReceiver
@@ -75,7 +78,10 @@ class CallRemindersActivity : AppCompatActivity() {
                 // The Do Not Disturb flag is read from the system, not stored, so it is folded in
                 // here and refreshed in onResume — the user may have just granted it.
                 var settingsState by remember {
-                    mutableStateOf(settings.toState(CallReminderNotifications.hasDoNotDisturbAccess(this@CallRemindersActivity)))
+                    mutableStateOf(
+                        settings.toState(CallReminderNotifications.hasDoNotDisturbAccess(this@CallRemindersActivity))
+                            .copy(bridgedCallsRing = RoomRingModes.get(this@CallRemindersActivity).bridgedCallsRing)
+                    )
                 }
                 dndRefresh = { settingsState = settingsState.copy(hasDoNotDisturbAccess = it) }
 
@@ -96,6 +102,7 @@ class CallRemindersActivity : AppCompatActivity() {
                     onOpenDoNotDisturbSettings = ::openDoNotDisturbSettings,
                     onSettingChange = { changed ->
                         settings.apply(changed)
+                        RoomRingModes.get(this).bridgedCallsRing = changed.bridgedCallsRing
                         settingsState = changed
                         // Channels remember their Do Not Disturb bypass from creation time, so a
                         // freshly granted permission has to be pushed into them.
@@ -103,6 +110,19 @@ class CallRemindersActivity : AppCompatActivity() {
                         CallReminderNotifications.showNext(
                             this,
                             store.open().firstOrNull().takeIf { changed.showNextReminderNotification },
+                        )
+                    },
+                    onTestCallScreen = {
+                        // The real path end to end, minus the push: a website visitor with a
+                        // harmless link, rung through the same service and screen.
+                        IncomingRinger.start(
+                            context = this,
+                            ring = aWebsiteRing().copy(
+                                id = "test-" + System.currentTimeMillis(),
+                                linkUrl = "https://" + ChagaiConfig.WEBSITE_HOST,
+                                receivedAtMillis = System.currentTimeMillis(),
+                            ),
+                            dedupe = false,
                         )
                     },
                     onTestRing = {

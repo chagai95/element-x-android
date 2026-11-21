@@ -44,6 +44,8 @@ data class NotifiableMessageEvent(
     override val isUpdated: Boolean = false,
     val type: String = EventType.MESSAGE,
     val hasMentionOrReply: Boolean = false,
+    // Fork (Matrix Chat): the message's first web link, which the plain-text body loses.
+    val linkUrl: String? = null,
 ) : NotifiableEvent {
     override val description: String = body ?: ""
 

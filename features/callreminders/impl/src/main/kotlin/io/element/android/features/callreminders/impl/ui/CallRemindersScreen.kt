@@ -66,6 +66,7 @@ fun CallRemindersScreen(
     onPreviewTone: (AlarmTone) -> Unit,
     onOpenDoNotDisturbSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    onTestCallScreen: () -> Unit = {},
 ) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
     val upcoming = remember(reminders) {
@@ -102,6 +103,7 @@ fun CallRemindersScreen(
             if (showSettings) {
                 item { SoundSection(settings, onSettingChange, onTestRing, onPreviewTone, onOpenDoNotDisturbSettings) }
                 item { SettingsSection(settings, onSettingChange) }
+                item { IncomingRingSection(settings, onSettingChange, onTestCallScreen) }
                 item { HorizontalDivider() }
             }
             if (reminders.isEmpty()) {
@@ -345,6 +347,29 @@ private fun SettingsSection(
     }
 }
 
+/** "Ring like a call": the bridged-calls switch and a way to see the call screen on demand. */
+@Composable
+private fun IncomingRingSection(
+    settings: CallRemindersSettingsState,
+    onChange: (CallRemindersSettingsState) -> Unit,
+    onTestCallScreen: () -> Unit,
+) {
+    Column {
+        ListSectionHeader(title = stringResource(R.string.incoming_ring_settings_title), hasDivider = false)
+        SwitchRow(
+            title = stringResource(R.string.incoming_ring_setting_bridged),
+            subtitle = stringResource(R.string.incoming_ring_setting_bridged_subtitle),
+            checked = settings.bridgedCallsRing,
+            onChange = { onChange(settings.copy(bridgedCallsRing = it)) },
+        )
+        ListItem(
+            supportingContent = { Text(stringResource(R.string.incoming_ring_setting_test_subtitle)) },
+            onClick = onTestCallScreen,
+            content = { Text(stringResource(R.string.incoming_ring_setting_test)) },
+        )
+    }
+}
+
 @Composable
 private fun SwitchRow(
     title: String,
@@ -376,6 +401,8 @@ data class CallRemindersSettingsState(
     val rampStartPercent: Int = 40,
     val vibrate: Boolean = true,
     val torchBlink: Boolean = false,
+    /** Stored in RoomRingModes (api module), not CallReminderSettings: see the activity. */
+    val bridgedCallsRing: Boolean = true,
     /** Read from the system, not stored: whether the Do Not Disturb grant is in place. */
     val hasDoNotDisturbAccess: Boolean = false,
 ) {

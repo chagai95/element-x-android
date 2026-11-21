@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (c) 2026 Chagai Friedlander
+  ~
+  ~ SPDX-License-Identifier: AGPL-3.0-only
+  -->
+<resources>
+    <string name="room_ring_mode_title">When a message arrives</string>
+    <string name="room_ring_mode_title_website">Website visitors</string>
+    <string name="room_ring_mode_notify">Notify</string>
+    <string name="room_ring_mode_notify_description">A normal notification, like any other chat.</string>
+    <string name="room_ring_mode_ring">Ring like a call</string>
+    <string name="room_ring_mode_ring_description">A new message rings full screen, even on the lock screen, for up to %1$d seconds. Open link or Dismiss stops it.</string>
+    <string name="room_ring_mode_ring_description_website">When someone on the website wants to talk, the phone rings full screen for up to %1$d seconds. Swipe to open the call link, or dismiss.</string>
+    <string name="room_ring_mode_footnote">Only on this phone. Uses the alarm tone and volume from Call reminders settings; your own messages never ring.</string>
+</resources>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (c) 2026 Chagai Friedlander
+  ~
+  ~ SPDX-License-Identifier: AGPL-3.0-only
+  -->
+<resources>
+    <!-- "Ring like a call": website visitors, chats set to ring, bridged calls -->
+    <string name="incoming_ring_website_title">Someone is on %1$s</string>
+    <string name="incoming_ring_website_subtitle">and wants to talk</string>
+    <string name="incoming_ring_bridged_subtitle">%1$s call — answer it in %1$s</string>
+    <string name="incoming_ring_someone">Someone</string>
+    <string name="incoming_ring_other_app">the other app</string>
+    <string name="incoming_ring_kind_website">Website visitor</string>
+    <string name="incoming_ring_kind_bridged">%1$s call</string>
+    <string name="incoming_ring_kind_chat">Ringing chat</string>
+    <string name="incoming_ring_action_open_link">Open link</string>
+    <string name="incoming_ring_action_open_app">Open %1$s</string>
+    <string name="incoming_ring_action_dismiss">Dismiss</string>
+    <string name="incoming_ring_action_open_chat">Open the chat instead</string>
+    <string name="incoming_ring_swipe_hint">Swipe to %1$s</string>
+    <string name="incoming_ring_stops_in">Stops ringing in %1$d s</string>
+    <string name="incoming_ring_app_missing">%1$s isn\'t installed on this phone</string>
+    <string name="incoming_ring_missed_title">Missed: %1$s</string>
+    <string name="incoming_ring_channel_missed">Missed website visitors and calls</string>
+    <string name="incoming_ring_channel_missed_description">What is left on screen when a "ring like a call" was not answered.</string>
+    <string name="incoming_ring_settings_title">Calls and website visitors</string>
+    <string name="incoming_ring_setting_bridged">Ring for WhatsApp and other bridged calls</string>
+    <string name="incoming_ring_setting_bridged_subtitle">"Incoming call. Use the WhatsApp app to answer" shows a call screen with Open WhatsApp and Dismiss, ringing with your ringtone.</string>
+    <string name="incoming_ring_setting_test">Test the call screen</string>
+    <string name="incoming_ring_setting_test_subtitle">Rings like a website visitor would. To make a chat ring: open the chat → Notifications → Ring like a call.</string>
+</resources>
