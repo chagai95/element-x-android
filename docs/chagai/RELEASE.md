@@ -41,8 +41,14 @@ In order, it:
    local bare mirror at `~/android-build/element-x-android.git`. It never pushes anywhere public.
 9. **Sends the install link** to Chagai's WhatsApp self-chat via `matrix-os/bin/send.sh`.
 
+8b. **Adds the APK to the F-Droid repo** (`https://chagai.website/fdroid/repo`) right after
+   publishing: `~/fdroid-repo/bin/publish.sh <apk>` hard-links it into the repo, refreshes the
+   metadata from `fastlane/metadata/android/en-US` + this version's `CHANGELOG-chagai.md` entry,
+   runs `fdroid update` (signs the *index* with the repo key; the APK keeps its own signature)
+   and rsyncs `repo/` + `archive/` to the public dir. Non-fatal: a failure only warns.
+
 Flags: `--no-bump`, `--no-publish`, `--no-send`, `--universal` (also build/publish the all-ABI
-APK), `--notes "…"`.
+APK), `--no-fdroid` (skip the F-Droid repo), `--no-push`, `--flavor`, `--notes "…"`.
 
 ### Why `/matrix-chat/` and not a port
 
@@ -87,6 +93,12 @@ Open the link, tap the APK, allow installing from the browser once. It installs 
 official Element X — different application id — so nothing existing is touched or overwritten.
 Updates install over the previous Matrix Chat because the certificate and package id stay the
 same.
+
+### Via F-Droid (preferred from 2026-11-21)
+
+Add the repo once: https://chagai.website/fdroid/ (button / QR), or
+`https://chagai.website/fdroid/repo?fingerprint=7511AD011CEB72DE7120316EACF854A5E2924FCF3E32428FBA79D9230809C947`.
+Same APK, same signing key as the sideloaded copy, so F-Droid upgrades it in place (no uninstall).
 
 ## When something goes wrong
 

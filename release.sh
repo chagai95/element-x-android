@@ -17,6 +17,8 @@
 #      ./release.sh --flavor gplay       # Firebase (FCM via his Sygnal) + UnifiedPush
 #                                        # default: gplay when the Firebase overlay exists
 #      ./release.sh --no-push            # do not push the tag/branch to GitHub
+#      ./release.sh --no-fdroid          # do not add it to the F-Droid repo
+#                                        # (https://chagai.website/fdroid/repo)
 #
 #  Everything heavy runs under nice/ionice with a capped Gradle, because this
 #  server also runs Chagai's live Matrix stack, bridges, dashboard and Ollama.
@@ -38,7 +40,8 @@ SEND_SH="/home/claude/matrix-os/bin/send.sh"
 VERSIONS_KT="plugins/src/main/kotlin/Versions.kt"
 CHANGELOG="CHANGELOG-chagai.md"
 
-BUMP=1 ; SEND=1 ; PUBLISH=1 ; UNIVERSAL=0 ; NOTES="" ; FLAVOR="" ; PUSH=1
+BUMP=1 ; SEND=1 ; PUBLISH=1 ; UNIVERSAL=0 ; NOTES="" ; FLAVOR="" ; PUSH=1 ; FDROID=1
+FDROID_PUBLISH="/home/claude/fdroid-repo/bin/publish.sh"
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-bump)    BUMP=0;      shift;;
@@ -47,8 +50,9 @@ while [ $# -gt 0 ]; do
     --universal)  UNIVERSAL=1; shift;;
     --flavor)     FLAVOR="$2"; shift 2;;
     --no-push)    PUSH=0;      shift;;
+    --no-fdroid)  FDROID=0;    shift;;
     --notes)      NOTES="$2";  shift 2;;
-    -h|--help)    sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
+    -h|--help)    sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
     *) echo "unknown arg: $1" >&2; exit 2;;
   esac
 done
@@ -186,6 +190,15 @@ if [ "$PUBLISH" -eq 1 ]; then
   [ "$CODE" = "200" ] || { echo "published APK is not reachable" >&2; exit 1; }
 else
   APK_URL="(not published)"
+fi
+
+# --- 6b. F-Droid repo ---------------------------------------------------------
+# Adds the same APK (same signing key - the repo never re-signs APKs, it only signs its
+# index) to https://chagai.website/fdroid/repo, re-indexes and deploys, so F-Droid on his
+# phone offers the update. Non-fatal: the APK is already published on /matrix-chat/.
+if [ "$PUBLISH" -eq 1 ] && [ "$FDROID" -eq 1 ] && [ -x "$FDROID_PUBLISH" ]; then
+  say "F-Droid repo"
+  "$FDROID_PUBLISH" "$ART_ARM64" || echo "  WARNING: F-Droid repo update failed (continuing)" >&2
 fi
 
 # --- 7. Commit + tag ----------------------------------------------------------
