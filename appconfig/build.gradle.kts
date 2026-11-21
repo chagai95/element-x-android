@@ -33,7 +33,10 @@ android {
             value = if (isEnterpriseBuild) {
                 BuildTimeConfig.BUG_REPORT_URL ?: ""
             } else {
-                "https://rageshakes.element.io/api/submit"
+                // Fork (Matrix Chat): "Report a problem" goes to his own receiver on chagai.website,
+                // never to Element. Gradle property kept out of git (gradle-home gradle.properties);
+                // unset = reporting switched off.
+                (findProperty("chagai.bugReportUrl") as String?).orEmpty()
             },
         )
         buildConfigFieldStr(

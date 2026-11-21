@@ -33,6 +33,7 @@ import io.element.android.libraries.matrix.ui.model.getBestName
 import io.element.android.libraries.push.api.notifications.NotificationBitmapLoader
 import io.element.android.libraries.push.impl.R
 import io.element.android.libraries.push.impl.notifications.RoomEventGroupInfo
+import io.element.android.libraries.push.impl.notifications.chagai.QuickReplyEvents
 import io.element.android.libraries.push.impl.notifications.channels.NotificationChannels
 import io.element.android.libraries.push.impl.notifications.debug.annotateForDebug
 import io.element.android.libraries.push.impl.notifications.factories.action.AcceptInvitationActionFactory
@@ -139,7 +140,8 @@ class DefaultNotificationCreator(
         events: List<NotifiableMessageEvent>,
     ): Notification {
         // Build the pending intent for when the notification is clicked
-        val eventId = events.firstOrNull()?.eventId
+        // Fork (Matrix Chat): never the made-up id of a quick reply, see QuickReplyEvents.
+        val eventId = QuickReplyEvents.eventToOpen(events)
         val openIntent = when {
             threadId != null -> pendingIntentFactory.createOpenThreadPendingIntent(roomInfo.sessionId, roomInfo.roomId, eventId, threadId)
             else -> pendingIntentFactory.createOpenRoomPendingIntent(
@@ -224,7 +226,7 @@ class DefaultNotificationCreator(
                 }
                 // Quick reply
                 if (!roomInfo.hasSmartReplyError) {
-                    val latestEventId = events.lastOrNull()?.eventId
+                    val latestEventId = QuickReplyEvents.eventToReplyTo(events, threadId)
                     addAction(quickReplyActionFactory.create(roomInfo, latestEventId, threadId))
                 }
                 // Fork (Matrix Chat): "Open link" for the website's callbot. Android's own

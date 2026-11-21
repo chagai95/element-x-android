@@ -51,6 +51,8 @@ listed conflicts by hand), walk the checklist below, then `./release.sh --notes 
 | `libraries/push/impl/.../push/DefaultPushHandler.kt` (+ `DefaultPushHandlerTest` factory) | badge push clears read notifications | +25 |
 | cherry-pick `b76548f9a2` (from v26.10.0) | read-elsewhere dismissal | identical to upstream — git will see it as already applied |
 | `libraries/push/impl/.../notifications/DefaultNotificationDrawerManager.kt` (+ its test) | no empty summary left after clearing (async cancel), `clearAllMessagesEvents` cancels tagged room notifications | ~+35 / -16; if upstream rewrites `clearSummaryNotificationIfNeeded`, re-check the quick reply → Mark as read case |
+| `libraries/push/impl/.../factories/NotificationCreator.kt` | open/reply-to event never the quick reply's made-up id (`QuickReplyEvents`) | 2 lines + 1 import |
+| `appconfig/build.gradle.kts` | bug-report URL = `chagai.bugReportUrl` property, never Element's | 1 value |
 | `features/roomdetails/impl/.../notificationsettings/RoomNotificationSettings{Node,View}.kt` | per-chat "Ring like a call" slot | +15, +7 |
 
 Rule of thumb for new work: a new module or a new file first; an upstream file only for a
