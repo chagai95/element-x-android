@@ -655,6 +655,87 @@ class DefaultNotificationDrawerManagerTest {
         )
     }
 
+    // Fork (Matrix Chat): Android removes a cancelled notification asynchronously, so right after
+    // cancel() it is still listed. The summary must go anyway (empty "Matrix Chat" notification bug).
+    @Test
+    fun `clearMessagesForRoom clears the summary even while the cancelled room notification is still listed`() = runTest {
+        val cancelNotificationResult = lambdaRecorder<String?, Int, Unit> { _, _ -> }
+        val summaryId = NotificationIdProvider.getSummaryNotificationId(A_SESSION_ID)
+        val messagesId = NotificationIdProvider.getRoomMessagesNotificationId(A_SESSION_ID)
+        val summary = mockk<StatusBarNotification> {
+            every { id } returns summaryId
+            every { tag } returns null
+        }
+        val sut = createDefaultNotificationDrawerManager(
+            notificationDisplayer = FakeNotificationDisplayer(cancelNotificationResult = cancelNotificationResult),
+            activeNotificationsProvider = FakeActiveNotificationsProvider(
+                // Snapshot taken before the system processed the cancel: room + summary.
+                getNotificationsForSessionResult = { listOf(summary, aRoomStatusBarNotification(A_ROOM_ID, messagesId)) },
+                getSummaryNotificationResult = { summary },
+                countResult = { 2 },
+            ),
+        )
+        sut.clearMessagesForRoom(A_SESSION_ID, A_ROOM_ID)
+        cancelNotificationResult.assertions().isCalledExactly(2).withSequence(
+            listOf(value(A_ROOM_ID.value), value(messagesId)),
+            listOf(value(null), value(summaryId)),
+        )
+    }
+
+    @Test
+    fun `clearMessagesForRoom keeps the summary while another room still has a notification`() = runTest {
+        val cancelNotificationResult = lambdaRecorder<String?, Int, Unit> { _, _ -> }
+        val summaryId = NotificationIdProvider.getSummaryNotificationId(A_SESSION_ID)
+        val messagesId = NotificationIdProvider.getRoomMessagesNotificationId(A_SESSION_ID)
+        val summary = mockk<StatusBarNotification> {
+            every { id } returns summaryId
+            every { tag } returns null
+        }
+        val sut = createDefaultNotificationDrawerManager(
+            notificationDisplayer = FakeNotificationDisplayer(cancelNotificationResult = cancelNotificationResult),
+            activeNotificationsProvider = FakeActiveNotificationsProvider(
+                getNotificationsForSessionResult = {
+                    listOf(summary, aRoomStatusBarNotification(A_ROOM_ID, messagesId), aRoomStatusBarNotification(A_ROOM_ID_2, messagesId))
+                },
+                getSummaryNotificationResult = { summary },
+                countResult = { 3 },
+            ),
+        )
+        sut.clearMessagesForRoom(A_SESSION_ID, A_ROOM_ID)
+        cancelNotificationResult.assertions().isCalledOnce().with(value(A_ROOM_ID.value), value(messagesId))
+    }
+
+    @Test
+    fun `clearAllMessagesEvents cancels every room and thread notification, then the summary`() = runTest {
+        val cancelNotificationResult = lambdaRecorder<String?, Int, Unit> { _, _ -> }
+        val summaryId = NotificationIdProvider.getSummaryNotificationId(A_SESSION_ID)
+        val messagesId = NotificationIdProvider.getRoomMessagesNotificationId(A_SESSION_ID)
+        val summary = mockk<StatusBarNotification> {
+            every { id } returns summaryId
+            every { tag } returns null
+        }
+        val threadTag = "${A_ROOM_ID_2.value}|${A_THREAD_ID.value}"
+        val thread = mockk<StatusBarNotification> {
+            every { id } returns messagesId
+            every { tag } returns threadTag
+        }
+        val sut = createDefaultNotificationDrawerManager(
+            notificationDisplayer = FakeNotificationDisplayer(cancelNotificationResult = cancelNotificationResult),
+            activeNotificationsProvider = FakeActiveNotificationsProvider(
+                getNotificationsForSessionResult = { listOf(summary, aRoomStatusBarNotification(A_ROOM_ID, messagesId), thread) },
+                getSummaryNotificationResult = { summary },
+                countResult = { 3 },
+            ),
+        )
+        sut.clearAllMessagesEvents(A_SESSION_ID)
+        cancelNotificationResult.assertions().isCalledExactly(4).withSequence(
+            listOf(value(null), value(messagesId)),
+            listOf(value(A_ROOM_ID.value), value(messagesId)),
+            listOf(value(threadTag), value(messagesId)),
+            listOf(value(null), value(summaryId)),
+        )
+    }
+
     private fun testKeepsNotification(roomInfo: RoomInfo?) = runTest {
         val cancelNotificationResult = lambdaRecorder<String?, Int, Unit> { _, _ -> }
         val sut = createClearReadRoomsManager(

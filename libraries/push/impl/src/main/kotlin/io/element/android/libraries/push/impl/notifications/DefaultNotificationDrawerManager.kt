@@ -121,8 +121,15 @@ class DefaultNotificationDrawerManager(
      * Clear all known message events for a [sessionId].
      */
     override fun clearAllMessagesEvents(sessionId: SessionId) {
-        notificationDisplayer.cancelNotification(null, NotificationIdProvider.getRoomMessagesNotificationId(sessionId))
-        clearSummaryNotificationIfNeeded(sessionId)
+        val messagesId = NotificationIdProvider.getRoomMessagesNotificationId(sessionId)
+        notificationDisplayer.cancelNotification(null, messagesId)
+        // Fork (Matrix Chat): room notifications are tagged with their room (and thread), so the
+        // untagged cancel above alone removes none of them. Cancel each one.
+        val cancelled = activeNotificationsProvider.getNotificationsForSession(sessionId)
+            .filter { it.id == messagesId }
+            .onEach { notificationDisplayer.cancelNotification(it.tag, it.id) }
+            .map { it.tag to it.id }
+        clearSummaryNotificationIfNeeded(sessionId, cancelled + (null to messagesId))
     }
 
     /**
@@ -141,7 +148,10 @@ class DefaultNotificationDrawerManager(
             DefaultNotificationDataFactory.FALLBACK_NOTIFICATION_TAG,
             NotificationIdProvider.getFallbackNotificationId(sessionId),
         )
-        clearSummaryNotificationIfNeeded(sessionId)
+        clearSummaryNotificationIfNeeded(
+            sessionId,
+            listOf(DefaultNotificationDataFactory.FALLBACK_NOTIFICATION_TAG to NotificationIdProvider.getFallbackNotificationId(sessionId)),
+        )
     }
 
     /**
@@ -151,7 +161,7 @@ class DefaultNotificationDrawerManager(
      */
     override fun clearMessagesForRoom(sessionId: SessionId, roomId: RoomId) {
         notificationDisplayer.cancelNotification(roomId.value, NotificationIdProvider.getRoomMessagesNotificationId(sessionId))
-        clearSummaryNotificationIfNeeded(sessionId)
+        clearSummaryNotificationIfNeeded(sessionId, listOf(roomId.value to NotificationIdProvider.getRoomMessagesNotificationId(sessionId)))
     }
 
     /**
@@ -161,22 +171,22 @@ class DefaultNotificationDrawerManager(
     override fun clearMessagesForThread(sessionId: SessionId, roomId: RoomId, threadId: ThreadId) {
         val tag = NotificationCreator.messageTag(roomId, threadId)
         notificationDisplayer.cancelNotification(tag, NotificationIdProvider.getRoomMessagesNotificationId(sessionId))
-        clearSummaryNotificationIfNeeded(sessionId)
+        clearSummaryNotificationIfNeeded(sessionId, listOf(tag to NotificationIdProvider.getRoomMessagesNotificationId(sessionId)))
     }
 
     override fun clearMembershipNotificationForSession(sessionId: SessionId) {
-        activeNotificationsProvider.getMembershipNotificationForSession(sessionId)
-            .forEach { notificationDisplayer.cancelNotification(it.tag, it.id) }
-        clearSummaryNotificationIfNeeded(sessionId)
+        val cancelled = activeNotificationsProvider.getMembershipNotificationForSession(sessionId)
+            .onEach { notificationDisplayer.cancelNotification(it.tag, it.id) }
+        clearSummaryNotificationIfNeeded(sessionId, cancelled.map { it.tag to it.id })
     }
 
     /**
      * Clear invitation notification for the provided room.
      */
     override fun clearMembershipNotificationForRoom(sessionId: SessionId, roomId: RoomId) {
-        activeNotificationsProvider.getMembershipNotificationForRoom(sessionId, roomId)
-            .forEach { notificationDisplayer.cancelNotification(it.tag, it.id) }
-        clearSummaryNotificationIfNeeded(sessionId)
+        val cancelled = activeNotificationsProvider.getMembershipNotificationForRoom(sessionId, roomId)
+            .onEach { notificationDisplayer.cancelNotification(it.tag, it.id) }
+        clearSummaryNotificationIfNeeded(sessionId, cancelled.map { it.tag to it.id })
     }
 
     /**
@@ -185,7 +195,7 @@ class DefaultNotificationDrawerManager(
     override fun clearEvent(sessionId: SessionId, eventId: EventId) {
         val id = NotificationIdProvider.getRoomEventNotificationId(sessionId)
         notificationDisplayer.cancelNotification(eventId.value, id)
-        clearSummaryNotificationIfNeeded(sessionId)
+        clearSummaryNotificationIfNeeded(sessionId, listOf(eventId.value to id))
     }
 
     override fun clearReadRoomsNotifications(sessionId: SessionId) {
@@ -198,6 +208,7 @@ class DefaultNotificationDrawerManager(
 
         coroutineScope.launch {
             val client = matrixClientProvider.getOrRestore(sessionId).getOrElse { return@launch }
+            val cancelled = mutableListOf<Pair<String?, Int>>()
 
             notificationsGroupedByRoomId.forEach { (roomId, notification) ->
                 val roomInfo = client.getRoomInfo(roomId).getOrNull() ?: return@forEach
@@ -207,15 +218,25 @@ class DefaultNotificationDrawerManager(
                 }
 
                 notificationDisplayer.cancelNotification(notification.tag, notification.id)
+                cancelled += notification.tag to notification.id
             }
 
-            clearSummaryNotificationIfNeeded(sessionId)
+            clearSummaryNotificationIfNeeded(sessionId, cancelled)
         }
     }
 
-    private fun clearSummaryNotificationIfNeeded(sessionId: SessionId) {
-        val summaryNotification = activeNotificationsProvider.getSummaryNotification(sessionId)
-        if (summaryNotification != null && activeNotificationsProvider.count(sessionId) == 1) {
+    /**
+     * Fork (Matrix Chat): [justCancelled] lists the (tag, id) of the notifications the caller has just
+     * cancelled. Android removes a notification asynchronously, so right after `cancel()` it is often
+     * still listed as active; upstream then counted it, saw 2 instead of 1 and left the summary behind,
+     * an empty "Matrix Chat · now" notification (seen after a quick reply then "Mark as read").
+     * Those are now ignored: the summary goes as soon as nothing else of the account remains.
+     */
+    private fun clearSummaryNotificationIfNeeded(sessionId: SessionId, justCancelled: List<Pair<String?, Int>> = emptyList()) {
+        val summaryNotification = activeNotificationsProvider.getSummaryNotification(sessionId) ?: return
+        val stillListed = activeNotificationsProvider.getNotificationsForSession(sessionId)
+            .count { it.id != summaryNotification.id && (it.tag to it.id) in justCancelled }
+        if (activeNotificationsProvider.count(sessionId) - stillListed <= 1) {
             notificationDisplayer.cancelNotification(null, summaryNotification.id)
         }
     }
