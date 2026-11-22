@@ -34,6 +34,7 @@ import io.element.android.libraries.preferences.api.store.AppPreferencesStore
 import io.element.android.libraries.preferences.api.store.NotificationSound
 import io.element.android.libraries.push.api.notifications.NotificationSoundUpdater
 import io.element.android.libraries.push.impl.R
+import io.element.android.libraries.push.impl.notifications.channels.chagai.NoVibrateMessages
 import io.element.android.services.toolbox.api.strings.StringProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -44,7 +45,8 @@ import timber.log.Timber
  * IDs for channels
  * ========================================================================================== */
 internal const val SILENT_NOTIFICATION_CHANNEL_ID = "DEFAULT_SILENT_NOTIFICATION_CHANNEL_ID_V2"
-internal const val NOISY_NOTIFICATION_CHANNEL_ID_BASE = "DEFAULT_NOISY_NOTIFICATION_CHANNEL_ID_V2"
+// Fork (Matrix Chat): new id = messages without vibration (was "DEFAULT_NOISY_NOTIFICATION_CHANNEL_ID_V2").
+internal const val NOISY_NOTIFICATION_CHANNEL_ID_BASE = NoVibrateMessages.NOISY_BASE
 internal const val CALL_NOTIFICATION_CHANNEL_ID = "CALL_NOTIFICATION_CHANNEL_ID_V3"
 internal const val RINGING_CALL_NOTIFICATION_CHANNEL_ID_BASE = "RINGING_CALL_NOTIFICATION_CHANNEL_ID"
 
@@ -160,6 +162,10 @@ class DefaultNotificationChannels(
                 notificationManager.deleteNotificationChannel(channelId)
             }
         }
+        // Fork (Matrix Chat): leave the old vibrating message channel, keeping its importance + tone.
+        val existingChannels = notificationManager.notificationChannels
+        val carried = NoVibrateMessages.carriedFrom(existingChannels)
+        NoVibrateMessages.deleteLegacy(notificationManager, existingChannels)
         // Drop older versioned channels; only the current one remains.
         deleteStaleVersionedChannels(NOISY_NOTIFICATION_CHANNEL_ID_BASE, currentNoisyChannelId)
         deleteStaleVersionedChannels(RINGING_CALL_NOTIFICATION_CHANNEL_ID_BASE, currentRingingCallChannelId)
@@ -172,6 +178,7 @@ class DefaultNotificationChannels(
                 channelId = currentNoisyChannelId,
                 soundUri = noisySoundUri,
                 accentColor = accentColor,
+                carried = carried,
             )
         )
 
@@ -215,14 +222,24 @@ class DefaultNotificationChannels(
         )
     }
 
-    private fun buildNoisyChannel(channelId: String, soundUri: Uri?, accentColor: Int): NotificationChannelCompat {
-        val builder = NotificationChannelCompat.Builder(channelId, NotificationManagerCompat.IMPORTANCE_DEFAULT)
+    private fun buildNoisyChannel(
+        channelId: String,
+        soundUri: Uri?,
+        accentColor: Int,
+        carried: NoVibrateMessages.Carried? = null,
+        importance: Int? = carried?.importance,
+    ): NotificationChannelCompat {
+        val builder = NotificationChannelCompat.Builder(channelId, importance ?: NotificationManagerCompat.IMPORTANCE_DEFAULT)
             .setName(stringProvider.getString(R.string.notification_channel_noisy).ifEmpty { "Noisy notifications" })
             .setDescription(stringProvider.getString(R.string.notification_channel_noisy))
-            .setVibrationEnabled(true)
+            // Fork (Matrix Chat): messages never vibrate (calls do, on their own channels).
+            .setVibrationEnabled(false)
             .setLightsEnabled(true)
             .setLightColor(accentColor)
-        if (soundUri != null) {
+        if (carried != null) {
+            // Fork (Matrix Chat): first start after the move, keep the tone the old channel had.
+            builder.setSound(carried.sound, carried.audioAttributes)
+        } else if (soundUri != null) {
             builder.setSound(
                 soundUri,
                 AudioAttributes.Builder()
@@ -338,10 +355,13 @@ class DefaultNotificationChannels(
             val newChannelId = noisyNotificationChannelId(version)
             val soundUri = resolveNoisySoundUri(sound)
             grantSoundUriToSystem(soundUri)
+            // Fork (Matrix Chat): a new tone must not reset "pop on screen" chosen in Android's settings.
+            val keptImportance = notificationManager.getNotificationChannel(currentNoisyChannelId)
+                ?.importance?.let(NoVibrateMessages::importanceToKeep)
             // Create channel before publishing the id: a reader landing between the assignment and
             // the create call would notify() against a missing id, which Android silently drops.
             notificationManager.createNotificationChannel(
-                buildNoisyChannel(newChannelId, soundUri, accentColor)
+                buildNoisyChannel(newChannelId, soundUri, accentColor, importance = keptImportance)
             )
             currentNoisyChannelId = newChannelId
             deleteStaleVersionedChannels(NOISY_NOTIFICATION_CHANNEL_ID_BASE, newChannelId)
