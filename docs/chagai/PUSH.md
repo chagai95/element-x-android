@@ -151,6 +151,14 @@ in `/matrix/sygnal/data/firebase-service-account.json`; the one-shot
 overlay and commits it. Without the overlay, gplay must not be shipped: it would talk to Element's
 Firebase project and every FCM registration would fail.
 
+**Live since 2026-11-22 (chagai.20).** Firebase project `matrix-eabb0`, Sygnal app
+`website.chagai.matrixchat` loaded, key proven against Google. From chagai.20 on, releases are the
+**gplay** flavour (default once the overlay exists); same signing key and a higher versionCode, so
+F-Droid and the in-app updater treat it as a normal update over the old fdroid build. To check a
+phone that switched to Firebase: its pusher on the homeserver has url
+`https://mx.chagai.website/sygnal/_matrix/push/v1/notify` and an FCM token (not a URL) as pushkey,
+and `journalctl -u matrix-sygnal` shows `Handled request … 200` per message.
+
 Note (2026-11-21): `ntfy.sh` **is** reachable again from the host (IPv4 + IPv6) and from inside
 the Synapse container. The forced public UnifiedPush gateway is kept anyway — it works, and it
 removes the dependency on this box's flaky route to ntfy.sh.
