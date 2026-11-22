@@ -24,7 +24,7 @@ import io.element.android.libraries.architecture.bindings
 import io.element.android.libraries.core.coroutine.CoroutineDispatchers
 import io.element.android.libraries.core.meta.BuildMeta
 import io.element.android.libraries.designsystem.theme.ElementThemeApp
-import io.element.android.libraries.di.AppScope
+import dev.zacsweers.metro.AppScope
 import io.element.android.libraries.emoji.api.recentemojis.GetRecentEmojis
 import io.element.android.libraries.emoji.impl.EmojibaseProvider
 import io.element.android.libraries.emoji.impl.picker.DefaultEmojiPickerPresenter

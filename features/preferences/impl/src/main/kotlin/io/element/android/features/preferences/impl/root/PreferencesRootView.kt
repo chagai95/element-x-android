@@ -39,6 +39,7 @@ import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.preferences.impl.R
 import io.element.android.features.preferences.impl.account.PreferencesAccountView
 import io.element.android.features.preferences.impl.chagai.ReactionsPreference
+import io.element.android.features.preferences.impl.chagai.UpdateLine
 import io.element.android.features.preferences.impl.user.UserPreferences
 import io.element.android.features.preferences.impl.userstatus.UserStatusState
 import io.element.android.features.preferences.impl.userstatus.UserStatusView
@@ -158,6 +159,7 @@ fun PreferencesRootView(
                 onOpenDeveloperSettings = onOpenDeveloperSettings,
                 onOpenLabs = onOpenLabs,
             )
+            UpdateLine() // Fork (chagai.19): update available / check now
             // Version
             Footer(
                 version = state.version,

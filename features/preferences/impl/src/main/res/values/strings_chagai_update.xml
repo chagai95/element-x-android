@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fork (Matrix Chat, chagai.19): update prompt. -->
+<resources>
+    <string name="chagai_update_dialog_title">Update available: %1$s</string>
+    <string name="chagai_update_dialog_no_notes">A newer Matrix Chat is ready.</string>
+    <string name="chagai_update_now">Update now</string>
+    <string name="chagai_update_later">Later</string>
+    <string name="chagai_update_fdroid_hint">If F-Droid doesn\'t offer the update yet, pull down there to refresh.</string>
+    <string name="chagai_update_downloading">Downloading the update…</string>
+    <string name="chagai_update_failed">The update could not be installed</string>
+    <string name="chagai_update_available_line">Update available → %1$s</string>
+    <string name="chagai_update_downloading_line">Downloading update… %1$d %%</string>
+    <string name="chagai_update_checking">Checking for updates…</string>
+    <string name="chagai_update_check_failed">Couldn\'t check for updates · tap to retry</string>
+    <string name="chagai_update_up_to_date">Up to date · tap to check</string>
+    <string name="chagai_update_direct">or download the APK directly</string>
+</resources>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (c) 2026 Chagai Friedlander
+  ~
+  ~ SPDX-License-Identifier: AGPL-3.0-only
+  -->
+<!-- Fork (Matrix Chat, chagai.19): update prompt (direct APK install via PackageInstaller). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <application>
+        <receiver
+            android:name=".chagai.AppUpdates$InstallStatusReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="website.chagai.matrixchat.UPDATE_INSTALL_STATUS" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

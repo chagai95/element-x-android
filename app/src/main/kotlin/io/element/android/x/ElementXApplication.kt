@@ -15,6 +15,7 @@ import androidx.startup.AppInitializer
 import androidx.work.Configuration
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.createGraphFactory
+import io.element.android.features.preferences.impl.chagai.AppUpdates
 import io.element.android.features.rageshake.impl.chagai.LiveLogs
 import io.element.android.libraries.architecture.bindings
 import io.element.android.libraries.di.DependencyInjectionGraphOwner
@@ -46,6 +47,8 @@ class ElementXApplication : Application(), DependencyInjectionGraphOwner, Config
         }
         // Fork (Matrix Chat): ship the app's logs to his own server (crash hook, 15-min upload).
         LiveLogs.onProcessStart(this)
+        // Fork (chagai.19): "a newer version exists" pop-up.
+        AppUpdates.onProcessStart(this)
 
         bindings<ApplicationBindings>().inject(this)
         logApplicationInfo(this, sdkMetadata.sdkGitSha)
