@@ -23,6 +23,7 @@ import io.element.android.libraries.push.impl.db.PushRequest
 import io.element.android.libraries.push.impl.history.PushHistoryService
 import io.element.android.libraries.push.impl.history.onSuccess
 import io.element.android.libraries.push.impl.history.onUnableToResolveEvent
+import io.element.android.libraries.push.impl.notifications.chagai.PushTrace
 import io.element.android.libraries.push.impl.notifications.channels.NotificationChannels
 import io.element.android.libraries.push.impl.notifications.model.FallbackNotifiableEvent
 import io.element.android.libraries.push.impl.notifications.model.NotifiableEvent
@@ -217,7 +218,10 @@ class DefaultNotificationResultProcessor(
             // If notifications are disabled for this session and device, we don't want to show the notification
             // But if it's a ringing call, we want to show it anyway
             val isRingingCall = (event as? ResolvedPushEvent.Event)?.notifiableEvent is NotifiableRingingCallEvent
-            if (!areNotificationsEnabled && !isRingingCall) continue
+            if (!areNotificationsEnabled && !isRingingCall) {
+                PushTrace.dropped("notifications switched off for this device", request.eventId, request.roomId) // Fork (Matrix Chat)
+                continue
+            }
 
             // We categorise each result into either a NotifiableEvent or a Redaction
             when (event) {

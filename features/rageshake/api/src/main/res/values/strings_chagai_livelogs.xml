@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fork (Matrix Chat, chagai.18): live log shipping to his own server. Not translated. -->
+<resources>
+    <string name="chagai_live_logs_title">Send app logs to my server</string>
+    <string name="chagai_live_logs_off">Off. Logs stay on the phone.</string>
+    <string name="chagai_live_logs_pending">Every 15 minutes, and right away after a crash or a missed notification. Nothing sent yet.</string>
+    <string name="chagai_live_logs_last">Every 15 minutes. Last sent %1$s.</string>
+    <string name="chagai_live_logs_error">Every 15 minutes. Last try failed: %1$s</string>
+</resources>

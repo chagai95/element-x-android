@@ -22,6 +22,7 @@ import io.element.android.libraries.matrix.api.core.SessionId
 import io.element.android.libraries.push.impl.PushDatabase
 import io.element.android.libraries.push.impl.db.PushHistory
 import io.element.android.libraries.push.impl.db.PushRequest
+import io.element.android.libraries.push.impl.notifications.chagai.PushTrace
 import io.element.android.services.toolbox.api.systemclock.SystemClock
 import kotlin.time.Instant
 
@@ -73,6 +74,8 @@ class DefaultPushHistoryService(
         includeDeviceState: Boolean,
         comment: String?,
     ) {
+        // Fork (Matrix Chat): every push outcome, in the shipped logs.
+        PushTrace.result(eventId?.value, roomId?.value, hasBeenResolved, comment, providerInfo)
         val finalComment = buildString {
             append(comment.orEmpty())
             if (includeDeviceState && powerManager != null) {

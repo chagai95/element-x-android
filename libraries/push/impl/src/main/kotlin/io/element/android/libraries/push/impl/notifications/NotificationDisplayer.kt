@@ -13,10 +13,12 @@ import android.app.Notification
 import android.content.Context
 import android.content.pm.PackageManager
 import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import io.element.android.libraries.di.annotations.ApplicationContext
+import io.element.android.libraries.push.impl.notifications.chagai.PushTrace
 import timber.log.Timber
 
 interface NotificationDisplayer {
@@ -35,15 +37,25 @@ class DefaultNotificationDisplayer(
     override fun showNotification(tag: String?, id: Int, notification: Notification): Boolean {
         if (ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             Timber.w("Not allowed to notify.")
+            PushTrace.dropped("no notification permission (tag=$tag)") // Fork (Matrix Chat)
             return false
         }
         notificationManager.notify(tag, id, notification)
+        // Fork (Matrix Chat): what Android was asked to show, and whether it can.
+        PushTrace.shown(
+            tag = tag,
+            id = id,
+            channel = NotificationCompat.getChannelId(notification),
+            appEnabled = notificationManager.areNotificationsEnabled(),
+            channelImportance = NotificationCompat.getChannelId(notification)?.let { notificationManager.getNotificationChannelCompat(it)?.importance },
+        )
         Timber.d("Notifying with tag: $tag, id: $id")
         return true
     }
 
     override fun cancelNotification(tag: String?, id: Int) {
         notificationManager.cancel(tag, id)
+        PushTrace.cancelled(tag, id, by = PushTrace.callers()) // Fork (Matrix Chat)
     }
 
     override fun displayDiagnosticNotification(notification: Notification): Boolean {

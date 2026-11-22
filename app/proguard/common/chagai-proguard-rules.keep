@@ -1,0 +1,8 @@
+# Fork (Matrix Chat, chagai.18): readable names in the logs shipped to his server (LiveLogs).
+# PushTrace names the code path that cancelled a notification from the stack, and crash stacks
+# from these packages should be readable without the 200 MB mapping file. Shrinking still applies.
+-keepattributes SourceFile,LineNumberTable
+-keepnames class io.element.android.libraries.push.** { *; }
+-keepnames class io.element.android.libraries.pushproviders.** { *; }
+-keepnames class io.element.android.features.rageshake.impl.chagai.** { *; }
+-keepnames class io.element.android.features.callreminders.** { *; }

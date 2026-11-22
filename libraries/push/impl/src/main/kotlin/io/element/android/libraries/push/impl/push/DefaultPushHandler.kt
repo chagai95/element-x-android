@@ -21,6 +21,7 @@ import io.element.android.libraries.push.impl.history.onInvalidPushReceived
 import io.element.android.libraries.push.impl.history.onUnableToRetrieveSession
 import io.element.android.libraries.push.impl.notifications.NotificationResultProcessor
 import io.element.android.libraries.push.impl.notifications.chagai.CountOnlyPush
+import io.element.android.libraries.push.impl.notifications.chagai.PushTrace
 import io.element.android.libraries.push.impl.notifications.chagai.ReadElsewhere
 import io.element.android.libraries.push.impl.test.DefaultTestPush
 import io.element.android.libraries.push.impl.troubleshoot.DiagnosticPushHandler
@@ -78,6 +79,7 @@ class DefaultPushHandler(
         analyticsService.startLongRunningTransaction(AnalyticsLongRunningTransaction.PushToWorkManager(pushData.eventId.value), parent)
 
         Timber.tag(loggerTag.value).d("## handling pushData: ${pushData.roomId}/${pushData.eventId}")
+        PushTrace.received(pushData.eventId.value, pushData.roomId.value, providerInfo) // Fork (Matrix Chat)
         if (buildMeta.lowPrivacyLoggingEnabled) {
             Timber.tag(loggerTag.value).d("## pushData: $pushData")
         }
@@ -107,7 +109,9 @@ class DefaultPushHandler(
      * Fork (Matrix Chat): a count-only "badge" push means a room was read somewhere else, see ReadElsewhere.
      */
     private suspend fun clearIfReadElsewhere(providerInfo: String, data: String) {
-        val unread = CountOnlyPush.unreadCount(data) ?: return
+        val unread = CountOnlyPush.unreadCount(data)
+        PushTrace.badge(unread, providerInfo)
+        if (unread == null) return
         val secret = CountOnlyPush.clientSecretFrom(providerInfo) ?: return
         val userId = pushClientSecret.getUserIdFromSecret(secret) ?: return
         Timber.tag(loggerTag.value).d("Badge push: %d unread; clearing read notifications", unread)
@@ -143,6 +147,7 @@ class DefaultPushHandler(
             val areNotificationsEnabled = userPushStoreFactory.getOrCreate(userId).getNotificationEnabledForDevice().first()
             if (!areNotificationsEnabled) {
                 Timber.w("Push notification received when push notifications are disabled.")
+                PushTrace.dropped("notifications switched off for this device", pushData.eventId.value, pushData.roomId.value) // Fork (Matrix Chat)
                 return false
             }
 

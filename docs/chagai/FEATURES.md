@@ -93,6 +93,19 @@ notification. A bridge's "Incoming call. Use the WhatsApp app to answer." uses t
 **Open WhatsApp** (Signal, Telegram, Messenger, Instagram likewise), ringing with the phone's
 ringtone; switch in Call reminders → Settings. Implemented in `features/callreminders/impl/incoming`.
 
+## 7. Quiet message notifications, and logs that reach the server by themselves (chagai.18)
+
+Message notifications (chats, groups, mentions) **no longer vibrate**; they still make their sound
+and pop up as before. Calls, chats set to "Ring like a call" and call reminders still ring and
+vibrate. To get vibration back for messages: Android Settings → Apps → Matrix Chat → Notifications
+→ "Noisy notifications" → Vibration.
+
+**Settings → Notifications → "Send app logs to my server"** (default on, also in Developer
+options): the app sends its own logs to his server every 15 minutes, and right away after a crash
+or a notification problem, so a missing notification can be looked into without asking for a
+report. "No crash reporting" below still holds for third parties: nothing goes anywhere but his
+own server. Implemented in `features/rageshake/impl/.../chagai/LiveLogs*`, `PushTrace`.
+
 ---
 
 ## Deliberate non-goals

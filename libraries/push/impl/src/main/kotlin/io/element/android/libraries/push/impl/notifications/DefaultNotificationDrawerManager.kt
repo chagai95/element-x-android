@@ -23,6 +23,7 @@ import io.element.android.libraries.matrix.api.user.MatrixUser
 import io.element.android.libraries.matrix.ui.media.ImageLoaderHolder
 import io.element.android.libraries.push.api.notifications.NotificationCleaner
 import io.element.android.libraries.push.api.notifications.NotificationIdProvider
+import io.element.android.libraries.push.impl.notifications.chagai.PushTrace
 import io.element.android.libraries.push.impl.notifications.factories.NotificationCreator
 import io.element.android.libraries.push.impl.notifications.model.FallbackNotifiableEvent
 import io.element.android.libraries.push.impl.notifications.model.InviteNotifiableEvent
@@ -114,6 +115,8 @@ class DefaultNotificationDrawerManager(
 
     suspend fun onNotifiableEventsReceived(notifiableEvents: List<NotifiableEvent>) {
         val eventsToNotify = notifiableEvents.filter { !appNavigationStateService.appNavigationState.value.shouldIgnoreEvent(it) }
+        // Fork (Matrix Chat): log what is not shown because the chat is open on screen.
+        (notifiableEvents - eventsToNotify.toSet()).forEach { PushTrace.skipped("chat open on screen", it.eventId.value, it.roomId.value) }
         renderEvents(eventsToNotify)
     }
 

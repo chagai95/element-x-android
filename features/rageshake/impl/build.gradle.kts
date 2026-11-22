@@ -40,6 +40,8 @@ dependencies {
     implementation(projects.libraries.uiStrings)
     implementation(projects.libraries.sessionStorage.api)
     implementation(projects.libraries.matrix.api)
+    // Fork (Matrix Chat): live log shipping (chagai/LiveLogsWorker).
+    implementation(projects.libraries.workmanager.api)
     api(libs.squareup.seismic)
     api(projects.features.rageshake.api)
     implementation(libs.androidx.datastore.preferences)

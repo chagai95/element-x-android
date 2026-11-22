@@ -12,11 +12,13 @@ import androidx.compose.ui.Modifier
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import io.element.android.features.preferences.api.ExtraDeveloperOptionsRenderer
+import io.element.android.features.rageshake.api.chagai.LiveLogsPreference
 
 @ContributesBinding(AppScope::class)
 class NoopExtraDeveloperOptionsRenderer : ExtraDeveloperOptionsRenderer {
     @Composable
     override fun Render(modifier: Modifier) {
-        // No-op
+        // Fork (Matrix Chat): the live log switch, also here among the developer options.
+        LiveLogsPreference(modifier)
     }
 }

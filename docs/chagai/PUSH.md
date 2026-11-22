@@ -232,3 +232,68 @@ One caveat worth knowing: when a gateway answers `{"rejected": [...]}` — which
 has been off the network for a long time — Synapse **deletes** that pusher. The app re-creates
 it the next time the app starts, so this heals itself — but it is why a phone that was off the
 network for days can need the app force-stopped and reopened once.
+
+---
+
+## Missed notifications on 2026-11-22 — the cause (read-only investigation)
+
+Card `matrix-push-notifications`. **The phone was still on public ntfy.sh, not on our own ntfy.**
+Twice that day ntfy.sh refused one push, the public gateway (`matrix.gateway.unifiedpush.org`)
+answered `rejected`, and Synapse **deleted the pusher**. Everything sent until the app's 15-min
+re-register (chagai.16) brought it back was never pushed:
+
+| Pusher deleted (`deleted_pushers` stream) | Window without pushes | Never pushed |
+|---|---|---|
+| 107820 | 17:39:44 → 17:46:28 UTC | 7 messages (Sofia, Annie) |
+| 107836 | 20:33:57 → 20:43:50 UTC | 6 messages (Molly, "Home" group) |
+| 107719 (11-21, known) | ~18:16 → 18:57 UTC | 5 messages incl. a WhatsApp call |
+
+The first missed event of each window is most likely the refused push itself. Over 08:59–20:52:
+194 messages should have notified, 181 reached ntfy.sh, 13 never left the server (all inside the
+two windows). The app woke for 182 of 185 delivered pushes within 60 s; the other 3 were
+delivered while the phone was offline (18:19–18:42, no requests at all, new mobile IP after).
+Push rules are fine: `wa-history-notice-silence` needs `msgtype=m.notice` **and** the bridge's
+`message_history_notice` marker (silenced exactly 1 event); no room with a miss is muted; the
+only rule change that week was his own mute of "Day Trips & Excursions". ntfy.sh visibly
+rate-limits (429) UnifiedPush topics from this server (seen on another user's pushers); his topic
+takes ~500 pushes a day, mostly badge counts. Synapse logs at WARNING, so the INFO line
+"Pushkey … was rejected: removing" is never written; the deletion is only visible in
+`deleted_pushers` (no timestamp — bracket it with neighbouring stream ids / ntfy.sh's cache).
+
+**Fix: switch the phone to our own ntfy** (steps in "On the phone" above: ntfy → Manage users →
+`https://matrix.chagai.website` / `chagai`; Default server → same; delete the old ntfy.sh
+"Matrix Chat" subscription; reopen Matrix Chat; Troubleshoot → Run tests). chagai.17+ then
+registers `https://matrix.chagai.website/_matrix/push/v1/notify`, which never rejects a valid
+`up*` topic, so Synapse stops deleting the pusher. Confirm: the pusher's pushkey starts with
+`https://matrix.chagai.website/up`. `applogs-scan.py` reports which one the phone is on.
+
+Seen in passing: a stock Element X on a "realme RMX3741" (device KQYKHKNAUT) got an FCM pusher
+for `@me` on 2026-11-22 16:42 — ask him whether that is his.
+
+## Live logs (chagai.18) — the app's logs on the server
+
+The app ships its own logs (see FORK_CHANGES §9 "Live logs" and §8 "PUSHTRACE"):
+
+```
+app (WorkManager, 15 min / 30 s after a push problem / at once after a crash)
+  └─ POST https://mx.chagai.website/rageshake/<secret>/api/applogs   gzip chunk + X-Device-Id, X-Log-Name, X-Log-Offset, X-Reason, X-App-Version…
+       └─ matrix-rageshake-receiver (matrix-os/bin/rageshake-receiver.py)
+            └─ matrix-os/data/applogs/<device>/<YYYY-MM-DD>/<file>.gz   (appended gzip members; zcat reads them)
+               matrix-os/data/applogs/<device>/uploads.jsonl            (one line per upload)
+               retention 14 days, 2 GB cap (oldest days first), checked every 10 min
+```
+
+- **Read them:** dashboard `http://chagai.website:8772/applogs` (same BasicAuth): devices, days,
+  files, a grep box (`PUSHTRACE`, `ERROR`, an event id), plain-text links for agents.
+- **Analyse:** `matrix-os/bin/applogs-scan.py [--hours 24] [--json]` — crashes, ERROR lines grouped,
+  every push received and what became of it (shown / dropped + reason / failed / *no outcome*),
+  notifications posted into a blocked app or channel, the phone's last status line, his pusher
+  (present? own ntfy or ntfy.sh? deleted by Synapse since the last scan?) and **pushes the ntfy
+  topic really delivered that the app never logged as received**. Daily 07:45 via
+  `matrix-applogs-scan.timer` with `--card`: posts to card `matrix-chat-live-logs` only when
+  something is abnormal.
+- Trace a missing notification: find the event id in the room → `/applogs/<device>/<day>/…?q=<event id>`
+  → `received` (did the push arrive?) → `result` (resolved? filtered by push rules?) → `shown`
+  (tag = room id, channel, `appEnabled`, `channelImportance`) or `dropped reason=…` → later
+  `cancelled by=…` (which code path removed it, e.g. `ReadElsewhere…`).
+- Grep line format: `PUSHTRACE kind=<step> event=$… room=!… via=<provider> …` (see `PushTrace.kt`).
