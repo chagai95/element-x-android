@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.20 — 2026-11-22
+
+- Google (Firebase) push via my own server is now built in, next to ntfy: Settings → Notifications → Push notification method lets you pick Firebase or ntfy.
+
 ## 26.09.4-chagai.19 — 2026-11-22
 
 - Quick reactions are now yours: the long-press row shows your own picks, your most-used emojis (counted from your whole history) and your latest ones. Settings → Reactions: choose the mode, pick and sort your favourites, see your emoji statistics. The emoji picker has 'My picks' and 'Most used' tabs.
