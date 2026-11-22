@@ -219,7 +219,7 @@ message lands on the topic; same through `matrix.gateway.unifiedpush.org` (what 
 **chagai.16 needs no change** to use it: the forced public gateway relays to whatever endpoint the
 distributor hands out, our server included.
 
-**Next release (small, not built yet):** stop depending on the public gateway when the endpoint is
+**Done in chagai.17** (`chagai/OwnPushServer.kt`, applied in `onNewEndpoint`): stop depending on the public gateway when the endpoint is
 ours. In `DefaultUnifiedPushGatewayUrlResolver.resolve()` (or `UnifiedPushConfig`): if the
 distributor endpoint starts with `https://matrix.chagai.website/`, use
 `https://matrix.chagai.website/_matrix/push/v1/notify`; otherwise keep the forced public gateway.

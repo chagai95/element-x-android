@@ -41,4 +41,7 @@
     <string name="ring_readiness_alarms_subtitle">The backup way to start the ring when Android blocks it. Tap, then switch on "Allow setting alarms".</string>
     <string name="ring_readiness_xiaomi">Xiaomi: lock screen, pop-ups and Autostart</string>
     <string name="ring_readiness_xiaomi_subtitle">Android can\'t check these. Tap, then switch on "Show on Lock screen" and "Display pop-up windows while running in the background", and in the app\'s page turn on "Autostart".</string>
+    <string name="incoming_ring_setting_whatsapp_app">Open WhatsApp calls in</string>
+    <string name="incoming_ring_whatsapp_business">WhatsApp Business (tap to switch to WhatsApp)</string>
+    <string name="incoming_ring_whatsapp_regular">WhatsApp (tap to switch to WhatsApp Business)</string>
 </resources>

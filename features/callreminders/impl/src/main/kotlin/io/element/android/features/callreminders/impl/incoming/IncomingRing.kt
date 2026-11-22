@@ -91,6 +91,9 @@ data class IncomingRing(
     }
 }
 
+private const val WHATSAPP = "com.whatsapp"
+private const val WHATSAPP_BUSINESS = "com.whatsapp.w4b"
+
 /**
  * A bridged network whose calls cannot be answered in Matrix, and the app that can answer them.
  *
@@ -103,14 +106,31 @@ enum class Bridge(
     val packages: List<String>,
     val senderPrefixes: List<String>,
 ) {
-    WhatsApp("WhatsApp", listOf("com.whatsapp", "com.whatsapp.w4b"), listOf("whatsapp_", "whatsapp-")),
+    WhatsApp("WhatsApp", listOf(WHATSAPP_BUSINESS, WHATSAPP), listOf("whatsapp_", "whatsapp-")),
     Signal("Signal", listOf("org.thoughtcrime.securesms", "im.molly.app"), listOf("signal_", "signal-")),
     Telegram("Telegram", listOf("org.telegram.messenger", "org.telegram.messenger.web", "org.thunderdog.challegram"), listOf("telegram_", "telegram-")),
     Messenger("Messenger", listOf("com.facebook.orca", "com.facebook.mlite"), listOf("meta_", "messenger_", "facebook_", "facebook-")),
     Instagram("Instagram", listOf("com.instagram.android"), listOf("instagram_", "instagram-")),
     ;
 
+    /**
+     * [packages] in the order to try. For WhatsApp the user picks Business (default) or the regular
+     * app; the other one stays as the fallback when the chosen one is not installed.
+     */
+    fun packagesInOrder(whatsAppBusiness: Boolean): List<String> = when {
+        this != WhatsApp -> packages
+        whatsAppBusiness -> listOf(WHATSAPP_BUSINESS, WHATSAPP)
+        else -> listOf(WHATSAPP, WHATSAPP_BUSINESS)
+    }
+
     companion object {
+        /** wa.me, api.whatsapp.com and whatsapp:// links: opened in the chosen WhatsApp, not a chooser. */
+        fun isWhatsAppLink(url: String): Boolean {
+            val u = url.trim().lowercase()
+            return u.startsWith("whatsapp:") ||
+                Regex("""^https?://(www\.)?(wa\.me|api\.whatsapp\.com|chat\.whatsapp\.com)(/|$)""").containsMatchIn(u)
+        }
+
         fun fromSender(senderId: String): Bridge? {
             val localpart = senderId.removePrefix("@").substringBefore(':').lowercase()
             return entries.firstOrNull { b -> b.senderPrefixes.any(localpart::startsWith) }

@@ -21,6 +21,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.getSystemService
 import io.element.android.appconfig.ChagaiConfig
+import io.element.android.features.callreminders.api.ringmode.RoomRingModes
 import io.element.android.features.callreminders.impl.R
 import io.element.android.features.callreminders.impl.notifications.CallReminderNotifications
 import io.element.android.features.callreminders.impl.remote.RemoteRingLedger
@@ -179,13 +180,21 @@ object IncomingRinger {
     }
 
     fun primaryIntent(context: Context, ring: IncomingRing): Intent? {
+        val business = RoomRingModes.get(context).whatsAppBusiness
+        val installed = { pkg: String -> context.packageManager.getLaunchIntentForPackage(pkg) }
         ring.linkUrl?.let { url ->
             return Intent(Intent.ACTION_VIEW, Uri.parse(url))
                 .addCategory(Intent.CATEGORY_BROWSABLE)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .apply {
+                    // A WhatsApp link goes to the chosen WhatsApp, not to whichever one Android picks.
+                    if (Bridge.isWhatsAppLink(url)) {
+                        Bridge.WhatsApp.packagesInOrder(business).firstOrNull { installed(it) != null }?.let(::setPackage)
+                    }
+                }
         }
         val bridge = ring.bridge ?: return null
-        return bridge.packages.firstNotNullOfOrNull { context.packageManager.getLaunchIntentForPackage(it) }
+        return bridge.packagesInOrder(business).firstNotNullOfOrNull(installed)
             ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 

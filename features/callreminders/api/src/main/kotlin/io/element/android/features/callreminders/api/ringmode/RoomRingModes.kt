@@ -48,12 +48,18 @@ class RoomRingModes private constructor(private val prefs: SharedPreferences) {
         get() = prefs.getBoolean(KEY_BRIDGED_CALLS, true)
         set(value) = prefs.edit { putBoolean(KEY_BRIDGED_CALLS, value) }
 
+    /** WhatsApp calls (and wa.me links) open in WhatsApp Business (default) or in the regular WhatsApp. */
+    var whatsAppBusiness: Boolean
+        get() = prefs.getBoolean(KEY_WHATSAPP_BUSINESS, true)
+        set(value) = prefs.edit { putBoolean(KEY_WHATSAPP_BUSINESS, value) }
+
     private fun read(): Set<String> = prefs.getStringSet(KEY_ROOMS, null)?.toSet().orEmpty()
 
     companion object {
         private const val PREFS_NAME = "chagai_room_ring_modes"
         private const val KEY_ROOMS = "ring_like_a_call_rooms"
         private const val KEY_BRIDGED_CALLS = "bridged_calls_ring"
+        private const val KEY_WHATSAPP_BUSINESS = "whatsapp_business"
 
         /** How long a "ring like a call" rings before it gives up and leaves a notification. */
         const val RING_SECONDS = 40

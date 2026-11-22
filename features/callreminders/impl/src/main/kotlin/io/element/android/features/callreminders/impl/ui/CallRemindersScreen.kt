@@ -365,6 +365,14 @@ private fun IncomingRingSection(
             checked = settings.bridgedCallsRing,
             onChange = { onChange(settings.copy(bridgedCallsRing = it)) },
         )
+        // Fork: which WhatsApp "Open WhatsApp" (and wa.me links) opens. Tap to switch.
+        ListItem(
+            supportingContent = {
+                Text(stringResource(if (settings.whatsAppBusiness) R.string.incoming_ring_whatsapp_business else R.string.incoming_ring_whatsapp_regular))
+            },
+            onClick = { onChange(settings.copy(whatsAppBusiness = !settings.whatsAppBusiness)) },
+            content = { Text(stringResource(R.string.incoming_ring_setting_whatsapp_app)) },
+        )
         ListItem(
             supportingContent = { Text(stringResource(R.string.incoming_ring_setting_test_subtitle)) },
             onClick = onTestCallScreen,
@@ -406,6 +414,8 @@ data class CallRemindersSettingsState(
     val torchBlink: Boolean = false,
     /** Stored in RoomRingModes (api module), not CallReminderSettings: see the activity. */
     val bridgedCallsRing: Boolean = true,
+    /** Stored in RoomRingModes too: WhatsApp calls open in WhatsApp Business (default) or WhatsApp. */
+    val whatsAppBusiness: Boolean = true,
     /** Read from the system, not stored: whether the Do Not Disturb grant is in place. */
     val hasDoNotDisturbAccess: Boolean = false,
 ) {

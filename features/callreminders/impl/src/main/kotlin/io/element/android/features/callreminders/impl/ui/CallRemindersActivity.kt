@@ -80,7 +80,10 @@ class CallRemindersActivity : AppCompatActivity() {
                 var settingsState by remember {
                     mutableStateOf(
                         settings.toState(CallReminderNotifications.hasDoNotDisturbAccess(this@CallRemindersActivity))
-                            .copy(bridgedCallsRing = RoomRingModes.get(this@CallRemindersActivity).bridgedCallsRing)
+                            .copy(
+                                bridgedCallsRing = RoomRingModes.get(this@CallRemindersActivity).bridgedCallsRing,
+                                whatsAppBusiness = RoomRingModes.get(this@CallRemindersActivity).whatsAppBusiness,
+                            )
                     )
                 }
                 dndRefresh = { settingsState = settingsState.copy(hasDoNotDisturbAccess = it) }
@@ -103,6 +106,7 @@ class CallRemindersActivity : AppCompatActivity() {
                     onSettingChange = { changed ->
                         settings.apply(changed)
                         RoomRingModes.get(this).bridgedCallsRing = changed.bridgedCallsRing
+                        RoomRingModes.get(this).whatsAppBusiness = changed.whatsAppBusiness
                         settingsState = changed
                         // Channels remember their Do Not Disturb bypass from creation time, so a
                         // freshly granted permission has to be pushed into them.
