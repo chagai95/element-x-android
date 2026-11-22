@@ -2,6 +2,12 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.21 — 2026-11-22
+
+- Calls ring at once: full volume from the first second (no more fade-in), no system queue between the notification and the ring.
+- Chats set to 'Ring like a call' start ringing the moment the push arrives, before the message is loaded.
+- 'Can a call wake this phone?' also checks the ringing notification category and ntfy's battery setting.
+
 ## 26.09.4-chagai.20 — 2026-11-22
 
 - Google (Firebase) push via my own server is now built in, next to ntfy: Settings → Notifications → Push notification method lets you pick Firebase or ntfy.
