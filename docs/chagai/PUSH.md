@@ -297,3 +297,10 @@ app (WorkManager, 15 min / 30 s after a push problem / at once after a crash)
   (tag = room id, channel, `appEnabled`, `channelImportance`) or `dropped reason=…` → later
   `cancelled by=…` (which code path removed it, e.g. `ReadElsewhere…`).
 - Grep line format: `PUSHTRACE kind=<step> event=$… room=!… via=<provider> …` (see `PushTrace.kt`).
+
+## 2026-11-22 evening — switch confirmed
+Phone (chagai.17) registered `https://matrix.chagai.website/up…?up=1` with gateway
+`https://matrix.chagai.website/_matrix/push/v1/notify` at 21:34 UTC; the ntfy.sh pusher was replaced.
+The own-gateway path from chagai.17 is therefore proven in the field. FluffyChat (other account)
+still on ntfy.sh until it re-registers. Bridged WhatsApp calls reach the push service 1–3 s after
+WhatsApp's own timestamp; phone-side time to be measured with chagai.18 PUSHTRACE.
