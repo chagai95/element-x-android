@@ -2,6 +2,11 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.19 — 2026-11-22
+
+- Quick reactions are now yours: the long-press row shows your own picks, your most-used emojis (counted from your whole history) and your latest ones. Settings → Reactions: choose the mode, pick and sort your favourites, see your emoji statistics. The emoji picker has 'My picks' and 'Most used' tabs.
+- The app now tells you when a newer version is out (pop-up with Update now / Later), and Settings shows 'Update available' above the version number.
+
 ## 26.09.4-chagai.18 — 2026-11-22
 
 - Message notifications no longer vibrate; they still make their sound and pop up. Calls, chats set to ring like a call and call reminders still ring and vibrate. New: the app sends its own logs to your server every 15 minutes and right after a crash or a notification problem (Settings → Notifications → 'Send app logs to my server', on by default), and logs every step of each notification so a missing one can be traced.
