@@ -53,6 +53,8 @@
         <package android:name="com.facebook.orca" />
         <package android:name="com.facebook.mlite" />
         <package android:name="com.instagram.android" />
+        <!-- "Can a call wake this phone?": is ntfy (the push carrier) allowed to run in the background? -->
+        <package android:name="io.heckel.ntfy" />
     </queries>
 
     <application>

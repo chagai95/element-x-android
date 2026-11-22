@@ -254,11 +254,16 @@ class AlarmRingService : Service() {
         val asPhoneCall = ring.kind == IncomingRing.Kind.BridgedCall
         val ringMillis = RoomRingModes.RING_SECONDS * 1_000L
         acquireWakeLock(settings, ringMillis + GRACE_MILLIS)
-        startAudio(settings, gentle = false, asPhoneCall = asPhoneCall)
+        // A call rings at full volume from the first second, like the phone's own: the reminders'
+        // fade-in (10 s from 40 % by default) made an incoming call sound as if it arrived late.
+        startAudio(settings, gentle = false, asPhoneCall = asPhoneCall, fadeIn = false)
         startVibration(settings, gentle = false, asPhoneCall = asPhoneCall)
+        IncomingRinger.trace("sound-on", ring)
         handler.postDelayed(
             {
-                val unanswered = ringingIncoming ?: return@postDelayed
+                val started = ringingIncoming ?: return@postDelayed
+                // An early ring is filled in after it starts; the "Missed" note uses the latest.
+                val unanswered = IncomingRinger.current(started.id) ?: started
                 Timber.d("Incoming ring %s unanswered; stopping", unanswered.id)
                 stopEverything()
                 stopForegroundCompat(removeNotification = true)
@@ -272,7 +277,7 @@ class AlarmRingService : Service() {
     // ----------------------------------------------------------------------------------------
     // audio
     // ----------------------------------------------------------------------------------------
-    private fun startAudio(settings: CallReminderSettings, gentle: Boolean, asPhoneCall: Boolean = false) {
+    private fun startAudio(settings: CallReminderSettings, gentle: Boolean, asPhoneCall: Boolean = false, fadeIn: Boolean = true) {
         val manager = getSystemService<AudioManager>() ?: return
         audioManager = manager
         val tone = AlarmTone.fromId(settings.toneId)
@@ -297,7 +302,8 @@ class AlarmRingService : Service() {
         if (settings.maxOutVolume && !gentle && !asPhoneCall) raiseVolume(manager, stream)
         requestFocus(manager, usage)
 
-        val startFraction = if (settings.rampUpSeconds > 0) settings.rampStartPercent / 100f else 1f
+        val ramp = fadeIn && settings.rampUpSeconds > 0
+        val startFraction = if (ramp) settings.rampStartPercent / 100f else 1f
         val target = if (gentle) GENTLE_VOLUME else 1f
 
         player = runCatching {
@@ -320,12 +326,12 @@ class AlarmRingService : Service() {
             }
         }.onFailure { Timber.e(it, "Could not play the alarm tone") }.getOrNull()
 
-        if (settings.rampUpSeconds > 0) rampUp(settings.rampUpSeconds, startFraction, target)
+        if (ramp) rampUp(settings.rampUpSeconds, startFraction, target)
         Timber.d(
             "Ringing: tone=%s stream=%d ramp=%ds gentle=%b",
             tone.id,
             stream,
-            settings.rampUpSeconds,
+            if (ramp) settings.rampUpSeconds else 0,
             gentle,
         )
     }

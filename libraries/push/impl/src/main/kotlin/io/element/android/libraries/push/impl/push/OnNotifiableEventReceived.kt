@@ -15,6 +15,8 @@ import dev.zacsweers.metro.ContributesBinding
 import io.element.android.libraries.di.annotations.AppCoroutineScope
 import io.element.android.libraries.di.annotations.ApplicationContext
 import io.element.android.libraries.push.impl.notifications.DefaultNotificationDrawerManager
+import io.element.android.libraries.push.impl.notifications.chagai.EarlyRing
+import io.element.android.libraries.push.impl.notifications.chagai.InProcessHandOff
 import io.element.android.libraries.push.impl.notifications.model.NotifiableEvent
 import io.element.android.libraries.push.impl.notifications.model.NotifiableMessageEvent
 import io.element.android.libraries.push.impl.notifications.model.NotifiableRingingCallEvent
@@ -32,6 +34,8 @@ class DefaultOnNotifiableEventReceived(
     @ApplicationContext private val context: Context,
     @AppCoroutineScope
     private val coroutineScope: CoroutineScope,
+    // Fork (Matrix Chat, chagai.21): see EarlyRing.
+    private val earlyRing: EarlyRing,
 ) : OnNotifiableEventReceived {
     override fun onNotifiableEventsReceived(notifiableEvents: List<NotifiableEvent>) {
         coroutineScope.launch {
@@ -59,9 +63,11 @@ class DefaultOnNotifiableEventReceived(
     private fun dispatchRemoteRing(event: NotifiableEvent) {
         val message = event as? NotifiableMessageEvent ?: return
         Timber.d("Handing a remote ring in ${message.roomId} to the call-reminders module")
-        context.sendBroadcast(
+        // chagai.21: in-process, no broadcast queue between the push and the ring (see InProcessHandOff).
+        InProcessHandOff.deliver(
+            context,
+            REMOTE_RING_RECEIVER,
             Intent(REMOTE_RING_ACTION).apply {
-                setClassName(context, REMOTE_RING_RECEIVER)
                 putExtra("body", message.body)
                 putExtra("room_id", message.roomId.value)
                 putExtra("sender_id", message.senderId.value)
@@ -75,12 +81,17 @@ class DefaultOnNotifiableEventReceived(
      * in callreminders/impl. **The literals mirror that receiver — change one, change the other.**
      */
     private fun offerToIncomingRing(event: NotifiableEvent) {
-        val message = event as? NotifiableMessageEvent ?: return
-        if (message.outGoingMessage || message.isUpdated || message.isRedacted) return
-        if (message.senderId.value == message.sessionId.value) return
-        context.sendBroadcast(
+        val message = event as? NotifiableMessageEvent
+        if (message == null || message.outGoingMessage || message.isUpdated || message.isRedacted ||
+            message.senderId.value == message.sessionId.value) {
+            // chagai.21: not an incoming message after all — stops an early ring for this event.
+            earlyRing.notARing(event.eventId.value)
+            return
+        }
+        InProcessHandOff.deliver(
+            context,
+            INCOMING_RING_RECEIVER,
             Intent(INCOMING_RING_ACTION).apply {
-                setClassName(context, INCOMING_RING_RECEIVER)
                 putExtra("body", message.body)
                 putExtra("room_id", message.roomId.value)
                 putExtra("room_name", message.roomName)

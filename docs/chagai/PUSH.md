@@ -312,3 +312,46 @@ Phone (chagai.17) registered `https://matrix.chagai.website/up…?up=1` with gat
 The own-gateway path from chagai.17 is therefore proven in the field. FluffyChat (other account)
 still on ntfy.sh until it re-registers. Bridged WhatsApp calls reach the push service 1–3 s after
 WhatsApp's own timestamp; phone-side time to be measured with chagai.18 PUSHTRACE.
+
+## Calls: how fast, and the Android "VoIP push" (chagai.21, 2026-11-22)
+
+**There is no VoIP push on Android.** iOS has PushKit, a separate channel for calls. Android's
+equivalent is an FCM message sent with **priority HIGH**: it wakes the phone out of Doze at once
+and lets the app start a foreground service (the ring) for a few seconds. With UnifiedPush the ntfy
+app's own always-open connection plays that role; the app is then allowed to start the ring service
+only if Matrix Chat's battery setting is "No restrictions" (otherwise it goes through an exact
+alarm, also immediate).
+
+**Server side (measured, read-only):** Synapse sets `prio: high` whenever the push rule's actions
+include a sound or highlight tweak (or the event is encrypted) — `httppusher._build_notification_dict`.
+Sygnal maps `prio != low` → FCM `android.priority = high` (v1 API). Bridged WhatsApp calls are
+`m.text` "Incoming call. Use the WhatsApp app to answer." with `com.beeper.action_message.type=call`;
+WhatsApp → Synapse 0.4–2 s, Synapse → our ntfy < 1 s, all `prio: high`. Badge (count-only) pushes
+carry no prio, so Sygnal sends them HIGH too (~500/day) — FCM may in time deprioritise an app whose
+high-priority messages mostly show nothing; ntfy has no such rule.
+
+**Push rules added for @me (client API, 2026-11-22; record + undo `matrix-os/data/pushrules/call-ring-rules.json`):**
+- `chagai-bridged-call-ring` (override, top): bridged call notices → notify + sound. Already high
+  before via `.m.rule.message`; now pinned, and it also rings in a muted chat (as WhatsApp does).
+- `chagai-rtc-ring-{me,room}`, `chagai-rtc-msc4075-ring-{me,room}` (override, after the room
+  mutes): Element Call ring events (`m.rtc.notification`, `org.matrix.msc4075.rtc.notification`)
+  mentioning @me / the room → notify + sound ring. Synapse's own MSC4075 rules are off here
+  (`msc4075_enabled: false`), so in an unencrypted room these events never pushed at all.
+
+**Phone side — where the time went, and the fixes:**
+
+| Step | Before | chagai.21 |
+|---|---|---|
+| push → app (ntfy / FCM) | instant if ntfy + Matrix Chat may run in background | unchanged; checklist now also checks ntfy's battery |
+| app → fetch the message (WorkManager job + Rust SDK) | typically 1–3 s, longer cold | unchanged for ordinary chats; **skipped** for "Ring like a call" chats (early ring from the bare push) |
+| message → ring code | `sendBroadcast` through the system queue | direct in-process call |
+| ring service start | refused without exemption → exact alarm (150 ms) | unchanged |
+| loudness | 40 % fading to 100 % over 10 s | full from the first second |
+
+**Measure on the phone:** `/applogs/<device>/<day>/…?q=kind=ring` — `step=decided` (ring decided,
+`msSincePush` = since the push reached the app, `msSinceSent` = since the sender's clock), then
+`service-started` or `alarm-trampoline`, `sound-on`; early rings add `refined` / `early-stopped`.
+
+**Not done (option for later):** a server-side "ring pinger" that sends a tiny extra push (with
+"this is a call" in it) the moment a bridged call notice lands, so ordinary chats skip the fetch
+too. Only worth it if the PUSHTRACE timings show the fetch step dominating.

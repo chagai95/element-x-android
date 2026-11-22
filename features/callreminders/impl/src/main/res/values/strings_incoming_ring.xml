@@ -29,6 +29,11 @@
     <string name="incoming_ring_setting_bridged_subtitle">"Incoming call. Use the WhatsApp app to answer" shows a call screen with Open WhatsApp and Dismiss, ringing with your ringtone.</string>
     <string name="incoming_ring_setting_test">Test the call screen</string>
     <string name="incoming_ring_setting_test_subtitle">Rings like a website visitor would. To make a chat ring: open the chat → Notifications → Ring like a call.</string>
+    <string name="incoming_ring_early_subtitle">New message — loading…</string>
+    <string name="ring_readiness_ring_channel">Let the call sound through</string>
+    <string name="ring_readiness_ring_channel_subtitle">The "ringing" notification category of Matrix Chat is switched off, so a call can\'t show. Tap and switch it on.</string>
+    <string name="ring_readiness_ntfy_battery">ntfy: battery no restrictions</string>
+    <string name="ring_readiness_ntfy_battery_subtitle">ntfy carries your notifications. If Android may put it to sleep, calls arrive late. Tap, open Battery and choose "No restrictions" (on Xiaomi also turn on Autostart).</string>
     <string name="ring_readiness_title">Can a call wake this phone?</string>
     <string name="ring_readiness_all_good">Yes, everything Android lets the app check is in place.</string>
     <string name="ring_readiness_full_screen">Allow the full-screen call screen</string>

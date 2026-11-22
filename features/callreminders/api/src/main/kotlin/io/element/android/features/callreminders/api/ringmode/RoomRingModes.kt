@@ -53,6 +53,35 @@ class RoomRingModes private constructor(private val prefs: SharedPreferences) {
         get() = prefs.getBoolean(KEY_WHATSAPP_BUSINESS, true)
         set(value) = prefs.edit { putBoolean(KEY_WHATSAPP_BUSINESS, value) }
 
+    /**
+     * What a ringing chat looked like the last time one of its messages was resolved: its name,
+     * and whether it is the website's callbot chat. Used by the **early ring**, which starts the
+     * call screen from the push alone (room id + event id, no text) before the message is fetched,
+     * so the screen can say who it is instead of "Incoming call…" from the first second.
+     */
+    data class RoomLabel(val name: String?, val isWebsite: Boolean)
+
+    fun labelOf(roomId: String): RoomLabel? {
+        if (!prefs.contains(KEY_LABEL_PREFIX + roomId) && !prefs.contains(KEY_WEBSITE_PREFIX + roomId)) return null
+        return RoomLabel(prefs.getString(KEY_LABEL_PREFIX + roomId, null), prefs.getBoolean(KEY_WEBSITE_PREFIX + roomId, false))
+    }
+
+    fun rememberLabel(roomId: String, label: RoomLabel) {
+        if (labelOf(roomId) == label) return
+        prefs.edit {
+            if (label.name == null) remove(KEY_LABEL_PREFIX + roomId) else putString(KEY_LABEL_PREFIX + roomId, label.name)
+            putBoolean(KEY_WEBSITE_PREFIX + roomId, label.isWebsite)
+        }
+    }
+
+    /**
+     * Start ringing for a chat set to "Ring like a call" the moment its push arrives, before the
+     * message is fetched (seconds sooner; the screen fills in when the fetch lands). On by default.
+     */
+    var earlyRing: Boolean
+        get() = prefs.getBoolean(KEY_EARLY_RING, true)
+        set(value) = prefs.edit { putBoolean(KEY_EARLY_RING, value) }
+
     private fun read(): Set<String> = prefs.getStringSet(KEY_ROOMS, null)?.toSet().orEmpty()
 
     companion object {
@@ -60,6 +89,9 @@ class RoomRingModes private constructor(private val prefs: SharedPreferences) {
         private const val KEY_ROOMS = "ring_like_a_call_rooms"
         private const val KEY_BRIDGED_CALLS = "bridged_calls_ring"
         private const val KEY_WHATSAPP_BUSINESS = "whatsapp_business"
+        private const val KEY_EARLY_RING = "early_ring"
+        private const val KEY_LABEL_PREFIX = "label:"
+        private const val KEY_WEBSITE_PREFIX = "website:"
 
         /** How long a "ring like a call" rings before it gives up and leaves a notification. */
         const val RING_SECONDS = 40

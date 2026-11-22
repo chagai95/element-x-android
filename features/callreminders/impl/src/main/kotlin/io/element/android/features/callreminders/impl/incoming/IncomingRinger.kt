@@ -70,6 +70,74 @@ object IncomingRinger {
     // start / stop
     // -------------------------------------------------------------------------------------------
 
+    // -------------------------------------------------------------------------------------------
+    // timing (PUSHTRACE kind=ring …, shipped with the live logs) and the early ring
+    // -------------------------------------------------------------------------------------------
+
+    /** When each recent push arrived, by event id: the clock every later ring step is measured on. */
+    private val pushTimes = object : LinkedHashMap<String, Long>(16, 0.75f, false) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?) = size > 64
+    }
+
+    /**
+     * Records a push and returns how many *other* pushes arrived in the last
+     * [IncomingRingDecider.BURST_WINDOW_MILLIS] (a burst = an offline backlog being replayed).
+     */
+    @Synchronized
+    fun notePush(eventId: String, nowMillis: Long): Int {
+        val recent = pushTimes.values.count { nowMillis - it in 0..IncomingRingDecider.BURST_WINDOW_MILLIS }
+        pushTimes.putIfAbsent(eventId, nowMillis)
+        return recent
+    }
+
+    @Synchronized
+    private fun sincePush(eventId: String): Long? = pushTimes[eventId]?.let { System.currentTimeMillis() - it }
+
+    /** One greppable line per ring step, `ms` = time since that event's push arrived on the phone. */
+    fun trace(step: String, ring: IncomingRing, extra: String = "") {
+        val since = sincePush(ring.id)?.toString() ?: "?"
+        val age = ring.receivedAtMillis.takeIf { it > 0 }?.let { System.currentTimeMillis() - it }?.toString() ?: "?"
+        Timber.tag(TAG).i("PUSHTRACE kind=ring step=%s event=%s room=%s ringKind=%s early=%b msSincePush=%s msSinceSent=%s%s",
+            step, ring.id, ring.roomId, ring.kind.name, ring.early, since, age, if (extra.isEmpty()) "" else " $extra")
+    }
+
+    /** The ring now going for [eventId] (early or not), if any. */
+    fun current(eventId: String): IncomingRing? = (state.value as? State.Ringing)?.ring?.takeIf { it.id == eventId }
+
+    /** The early ring now going for [eventId], if any. */
+    fun earlyRingFor(eventId: String): IncomingRing? =
+        (state.value as? State.Ringing)?.ring?.takeIf { it.id == eventId && it.early }
+
+    /** The fetched message for an early ring: show the real names and link, or stop. */
+    fun applyRefinement(context: Context, early: IncomingRing, refinement: IncomingRingDecider.Refinement) {
+        when (refinement) {
+            is IncomingRingDecider.Refinement.Update -> {
+                val ring = refinement.ring
+                if (earlyRingFor(early.id) == null) return
+                _state.value = State.Ringing(ring)
+                trace("refined", ring)
+                runCatching {
+                    NotificationManagerCompat.from(context).notify(RING_NOTIFICATION_ID, buildRingNotification(context, ring))
+                }.onFailure { Timber.tag(TAG).d(it, "Could not update the ring notification") }
+            }
+            IncomingRingDecider.Refinement.Stop -> {
+                trace("early-stopped", early, "why=not-a-ringing-message")
+                stop(context)
+            }
+        }
+    }
+
+    /** The pushed event turned out not to be a message at all: an early ring for it stops. */
+    fun cancelEarly(context: Context, eventId: String) {
+        val early = earlyRingFor(eventId) ?: return
+        trace("early-stopped", early, "why=resolved-to-no-message")
+        stop(context)
+    }
+
+    // -------------------------------------------------------------------------------------------
+    // start / stop (continued)
+    // -------------------------------------------------------------------------------------------
+
     /** Ring for [ring], once per event id however many times it is delivered. */
     fun start(context: Context, ring: IncomingRing, dedupe: Boolean = true) {
         if (dedupe && !RemoteRingLedger.get(context).claim(LEDGER_PREFIX + ring.id)) {
@@ -77,9 +145,14 @@ object IncomingRinger {
             return
         }
         _state.value = State.Ringing(ring)
-        if (!AlarmRingService.ringIncoming(context, ring)) {
+        trace("decided", ring)
+        if (AlarmRingService.ringIncoming(context, ring)) {
+            trace("service-started", ring)
+        } else {
             Timber.tag(TAG).i("Ring service refused from the background; going through an exact alarm")
-            if (!armTrampoline(context, ring)) showFallback(context, ring)
+            val armed = armTrampoline(context, ring)
+            trace(if (armed) "alarm-trampoline" else "fallback-notification", ring)
+            if (!armed) showFallback(context, ring)
         }
         // Works when the app is in front; from the background the full-screen intent does it.
         runCatching { context.startActivity(IncomingRingActivity.intent(context, ring)) }
@@ -87,13 +160,17 @@ object IncomingRinger {
     }
 
     /** Called from the exact-alarm trampoline, where a foreground-service start is allowed. */
-    fun startFromAlarm(context: Context, ring: IncomingRing) {
-        if ((state.value as? State.Ringing)?.ring?.id != ring.id) {
+    fun startFromAlarm(context: Context, alarmRing: IncomingRing) {
+        if ((state.value as? State.Ringing)?.ring?.id != alarmRing.id) {
             // Dismissed in the 150 ms between arming and firing, or a stale alarm: do nothing.
             if (state.value is State.Ended) return
-            _state.value = State.Ringing(ring)
+            _state.value = State.Ringing(alarmRing)
         }
-        if (!AlarmRingService.ringIncoming(context, ring)) showFallback(context, ring)
+        // An early ring may have been filled in since the alarm was armed: ring with the latest.
+        val ring = current(alarmRing.id) ?: alarmRing
+        val started = AlarmRingService.ringIncoming(context, ring)
+        trace(if (started) "service-started-from-alarm" else "fallback-notification", ring)
+        if (!started) showFallback(context, ring)
     }
 
     /** Stop ringing and take the call screen and its notification down. */
@@ -210,7 +287,8 @@ object IncomingRinger {
 
     fun subtitle(context: Context, ring: IncomingRing): String = when (ring.kind) {
         IncomingRing.Kind.WebsiteVisitor -> context.getString(R.string.incoming_ring_website_subtitle)
-        IncomingRing.Kind.ChatMessage -> ring.body?.take(MAX_BODY_CHARS).orEmpty()
+        IncomingRing.Kind.ChatMessage -> ring.body?.take(MAX_BODY_CHARS)
+            ?: if (ring.early) context.getString(R.string.incoming_ring_early_subtitle) else ""
         IncomingRing.Kind.BridgedCall -> context.getString(
             R.string.incoming_ring_bridged_subtitle,
             ring.bridge?.displayName ?: context.getString(R.string.incoming_ring_other_app),

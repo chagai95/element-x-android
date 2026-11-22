@@ -31,6 +31,12 @@ data class IncomingRing(
     /** Which app answers a [Kind.BridgedCall]. */
     val bridge: Bridge?,
     val receivedAtMillis: Long,
+    /**
+     * Started from the push alone, before the message was fetched (see
+     * [IncomingRingDecider.decideEarly]): the names and the link are still placeholders, and the
+     * fetched message either fills them in or, if it turns out not to ring, stops it.
+     */
+    val early: Boolean = false,
 ) {
     enum class Kind {
         /** The website's callbot: "someone is on chagai.website and wants to talk". */
@@ -57,6 +63,7 @@ data class IncomingRing(
         putExtra(X_LINK, linkUrl)
         putExtra(X_BRIDGE, bridge?.name)
         putExtra(X_AT, receivedAtMillis)
+        putExtra(X_EARLY, early)
     }
 
     companion object {
@@ -70,6 +77,7 @@ data class IncomingRing(
         private const val X_LINK = "incoming_ring_link"
         private const val X_BRIDGE = "incoming_ring_bridge"
         private const val X_AT = "incoming_ring_at"
+        private const val X_EARLY = "incoming_ring_early"
 
         fun readFrom(intent: Intent?): IncomingRing? {
             intent ?: return null
@@ -86,6 +94,7 @@ data class IncomingRing(
                 linkUrl = intent.getStringExtra(X_LINK),
                 bridge = intent.getStringExtra(X_BRIDGE)?.let { b -> Bridge.entries.firstOrNull { it.name == b } },
                 receivedAtMillis = intent.getLongExtra(X_AT, 0L),
+                early = intent.getBooleanExtra(X_EARLY, false),
             )
         }
     }

@@ -11,6 +11,7 @@
 package io.element.android.libraries.push.impl.push
 
 import app.cash.turbine.test
+import com.google.common.truth.Truth.assertThat
 import io.element.android.libraries.core.coroutine.CoroutineDispatchers
 import io.element.android.libraries.core.meta.BuildMeta
 import io.element.android.libraries.matrix.api.core.EventId
@@ -26,6 +27,7 @@ import io.element.android.libraries.push.impl.db.PushRequest
 import io.element.android.libraries.push.impl.history.FakePushHistoryService
 import io.element.android.libraries.push.impl.history.PushHistoryService
 import io.element.android.libraries.push.impl.notifications.FakeNotificationResultProcessor
+import io.element.android.libraries.push.impl.notifications.chagai.EarlyRing
 import io.element.android.libraries.push.impl.notifications.chagai.ReadElsewhere
 import io.element.android.libraries.push.impl.notifications.fake.FakeActiveNotificationsProvider
 import io.element.android.libraries.push.impl.test.DefaultTestPush
@@ -111,6 +113,39 @@ class DefaultPushHandlerTest {
 
         incrementPushCounterResult.assertions()
             .isCalledOnce()
+    }
+
+    @Test
+    fun `fork - a push is offered to the early ring with its room and event, before the work is queued`() = runTest {
+        val offered = mutableListOf<Triple<String, String, String>>()
+        val submitted = mutableListOf<Int>()
+        val defaultPushHandler = createDefaultPushHandler(
+            pushClientSecret = FakePushClientSecret(getUserIdFromSecretResult = { A_USER_ID }),
+            incrementPushCounterResult = {},
+            workManagerScheduler = FakeWorkManagerScheduler(submitLambda = { submitted += offered.size }),
+            pushHistoryService = FakePushHistoryService(enqueuePushRequest = { Result.success(Unit) }),
+            earlyRing = EarlyRing { user, room, event -> offered += Triple(user, room, event) },
+        )
+        defaultPushHandler.handle(PushData(eventId = AN_EVENT_ID, roomId = A_ROOM_ID, unread = 0, clientSecret = A_SECRET), A_PUSHER_INFO)
+        advanceTimeBy(300.milliseconds)
+        assertThat(offered).containsExactly(Triple(A_USER_ID.value, A_ROOM_ID.value, AN_EVENT_ID.value))
+        // Offered first: the ring never waits for the fetch job to be queued.
+        assertThat(submitted).containsExactly(1)
+    }
+
+    @Test
+    fun `fork - a failing early ring never stops the push from being handled`() = runTest {
+        val submitWorkLambda = lambdaRecorder<WorkManagerRequestBuilder, Unit> {}
+        val defaultPushHandler = createDefaultPushHandler(
+            pushClientSecret = FakePushClientSecret(getUserIdFromSecretResult = { A_USER_ID }),
+            incrementPushCounterResult = {},
+            workManagerScheduler = FakeWorkManagerScheduler(submitLambda = submitWorkLambda),
+            pushHistoryService = FakePushHistoryService(enqueuePushRequest = { Result.success(Unit) }),
+            earlyRing = EarlyRing { _, _, _ -> error("boom") },
+        )
+        defaultPushHandler.handle(PushData(eventId = AN_EVENT_ID, roomId = A_ROOM_ID, unread = 0, clientSecret = A_SECRET), A_PUSHER_INFO)
+        advanceTimeBy(300.milliseconds)
+        submitWorkLambda.assertions().isCalledOnce()
     }
 
     @Test
@@ -274,6 +309,7 @@ class DefaultPushHandlerTest {
         ),
         dispatchers: CoroutineDispatchers = testCoroutineDispatchers(),
         notificationCleaner: FakeNotificationCleaner = FakeNotificationCleaner(),
+        earlyRing: EarlyRing = EarlyRing { _, _, _ -> },
     ): DefaultPushHandler {
         return DefaultPushHandler(
             incrementPushDataStore = object : IncrementPushDataStore {
@@ -302,6 +338,7 @@ class DefaultPushHandlerTest {
                 notificationCleaner = notificationCleaner,
                 systemClock = systemClock,
             ),
+            earlyRing = earlyRing,
         )
     }
 }

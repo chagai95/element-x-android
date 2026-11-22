@@ -56,19 +56,23 @@ class IncomingRingActivity : AppCompatActivity() {
                 LaunchedEffect(state) {
                     if (state is IncomingRinger.State.Ended && (state as IncomingRinger.State.Ended).ringId == opened.id) finish()
                 }
+                // An early ring (started from the push alone) is filled in when its message is
+                // fetched: always show the latest version of this ring.
+                val shown = (state as? IncomingRinger.State.Ringing)?.ring?.takeIf { it.id == opened.id } ?: opened
+                LaunchedEffect(shown) { ring = shown }
                 IncomingRingScreen(
-                    title = IncomingRinger.title(this, opened),
-                    subtitle = IncomingRinger.subtitle(this, opened),
-                    ring = opened,
-                    primaryLabel = IncomingRinger.primaryLabel(this, opened),
-                    onPrimary = { IncomingRinger.performPrimary(this, opened) { finish() } },
+                    title = IncomingRinger.title(this, shown),
+                    subtitle = IncomingRinger.subtitle(this, shown),
+                    ring = shown,
+                    primaryLabel = IncomingRinger.primaryLabel(this, shown),
+                    onPrimary = { IncomingRinger.performPrimary(this, shown) { finish() } },
                     onDismiss = {
                         IncomingRinger.stop(this)
                         finish()
                     },
                     onOpenChat = {
                         IncomingRinger.stop(this)
-                        openChat(opened)
+                        openChat(shown)
                         finish()
                     },
                 )

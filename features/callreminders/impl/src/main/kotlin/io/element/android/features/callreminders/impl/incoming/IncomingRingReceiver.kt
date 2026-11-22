@@ -20,15 +20,23 @@ import timber.log.Timber
  * * [ACTION_INCOMING_MESSAGE] — the push pipeline offers every incoming message here
  *   (`DefaultOnNotifiableEventReceived` in libraries/push/impl, which cannot depend on this module,
  *   hence a broadcast with **literal extras that mirror the sender — change one, change the other**).
+ * * [ACTION_PUSH_RECEIVED] — a bare push (room + event id, before the fetch), from
+ *   `DefaultPushHandler` via `EarlyRing` in libraries/push/impl: the **early ring** for chats set
+ *   to "Ring like a call", see [IncomingRingDecider.decideEarly].
+ * * [ACTION_NOT_A_RING] — the pushed event resolved to something that is not an incoming message
+ *   (a reaction, a call event, filtered by push rules, failed): stops an early ring for it.
  * * [ACTION_RING_NOW] — the exact-alarm trampoline from [IncomingRinger.start].
  * * [ACTION_DISMISS] — the notification's Dismiss button.
  *
- * Not exported: only this app sends to it.
+ * Not exported: only this app sends to it. The push module normally calls [onReceive] directly,
+ * in-process (`InProcessHandOff`), so no broadcast queue sits between the push and the ring.
  */
 class IncomingRingReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             ACTION_INCOMING_MESSAGE -> onMessage(context, intent)
+            ACTION_PUSH_RECEIVED -> onPush(context, intent)
+            ACTION_NOT_A_RING -> intent.getStringExtra("event_id")?.let { IncomingRinger.cancelEarly(context, it) }
             ACTION_RING_NOW -> IncomingRing.readFrom(intent)?.let { IncomingRinger.startFromAlarm(context, it) }
             ACTION_DISMISS -> IncomingRinger.stop(context)
         }
@@ -55,13 +63,50 @@ class IncomingRingReceiver : BroadcastReceiver() {
                 callbotUserId = ChagaiConfig.CALLBOT_USER_ID,
             ),
             nowMillis = System.currentTimeMillis(),
-        ) ?: return
+        )
+        if (ring != null && ring.kind != IncomingRing.Kind.BridgedCall) {
+            modes.rememberLabel(ring.roomId, IncomingRingDecider.labelFor(ring))
+        }
+        // An early ring for this very event is going: fill it in (or stop it), never ring twice.
+        val early = IncomingRinger.earlyRingFor(message.eventId)
+        if (early != null) {
+            IncomingRinger.applyRefinement(context, early, IncomingRingDecider.refine(early, ring))
+            return
+        }
+        ring ?: return
         Timber.tag("IncomingRing").d("Ringing like a call: %s in %s", ring.kind, ring.roomId)
+        IncomingRinger.start(context, ring)
+    }
+
+    private fun onPush(context: Context, intent: Intent) {
+        val modes = RoomRingModes.get(context)
+        val now = System.currentTimeMillis()
+        val push = IncomingRingDecider.Push(
+            eventId = intent.getStringExtra("event_id") ?: return,
+            sessionUserId = intent.getStringExtra("session_user_id") ?: return,
+            roomId = intent.getStringExtra("room_id") ?: return,
+            receivedAtMillis = now,
+        )
+        val recent = IncomingRinger.notePush(push.eventId, now)
+        val ring = IncomingRingDecider.decideEarly(
+            push = push,
+            settings = IncomingRingDecider.Settings(
+                ringingRooms = modes.ringingRooms.value,
+                bridgedCallsRing = modes.bridgedCallsRing,
+                callbotUserId = ChagaiConfig.CALLBOT_USER_ID,
+            ),
+            earlyRing = modes.earlyRing,
+            recentPushes = recent,
+            label = modes.labelOf(push.roomId),
+        ) ?: return
+        Timber.tag("IncomingRing").i("Early ring from the push alone in %s", ring.roomId)
         IncomingRinger.start(context, ring)
     }
 
     companion object {
         const val ACTION_INCOMING_MESSAGE = "website.chagai.matrixchat.INCOMING_MESSAGE"
+        const val ACTION_PUSH_RECEIVED = "website.chagai.matrixchat.PUSH_RECEIVED"
+        const val ACTION_NOT_A_RING = "website.chagai.matrixchat.NOT_A_RING"
         const val ACTION_RING_NOW = "website.chagai.matrixchat.INCOMING_RING_NOW"
         const val ACTION_DISMISS = "website.chagai.matrixchat.INCOMING_RING_DISMISS"
 

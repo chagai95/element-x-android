@@ -44,6 +44,9 @@ object PushTrace {
             info(text)
         } else {
             warn(text)
+            // chagai.21: filtered out by push rules = it will never be a notification, so an early
+            // ring for it stops. A failed fetch is retried later and may still ring: left alone.
+            if (resolved && filtered) eventId?.let { id -> runCatching { DefaultEarlyRing.onNotARing(id) } }
             // A badge push is "invalid" for upstream but normal here, not worth an upload.
             val isBadge = note?.startsWith("Invalid or ignored push data") == true
             if (!resolved && !isBadge) LiveLogHooks.notable("push-failed")

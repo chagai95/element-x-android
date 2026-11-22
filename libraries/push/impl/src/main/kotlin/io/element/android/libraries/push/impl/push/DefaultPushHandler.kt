@@ -22,6 +22,7 @@ import io.element.android.libraries.push.impl.history.onUnableToRetrieveSession
 import io.element.android.libraries.push.impl.notifications.NotificationResultProcessor
 import io.element.android.libraries.push.impl.notifications.chagai.CountOnlyPush
 import io.element.android.libraries.push.impl.notifications.chagai.PushTrace
+import io.element.android.libraries.push.impl.notifications.chagai.EarlyRing
 import io.element.android.libraries.push.impl.notifications.chagai.ReadElsewhere
 import io.element.android.libraries.push.impl.test.DefaultTestPush
 import io.element.android.libraries.push.impl.troubleshoot.DiagnosticPushHandler
@@ -61,6 +62,8 @@ class DefaultPushHandler(
     private val dispatchers: CoroutineDispatchers,
     // Fork (Matrix Chat): clear notifications of chats read on another device, see CountOnlyPush.
     private val readElsewhere: ReadElsewhere,
+    // Fork (Matrix Chat, chagai.21): start ringing for a "Ring like a call" chat from the bare push.
+    private val earlyRing: EarlyRing,
 ) : PushHandler {
     init {
         resultProcessor.start()
@@ -150,6 +153,8 @@ class DefaultPushHandler(
                 PushTrace.dropped("notifications switched off for this device", pushData.eventId.value, pushData.roomId.value) // Fork (Matrix Chat)
                 return false
             }
+
+            runCatching { earlyRing.onPush(userId.value, pushData.roomId.value, pushData.eventId.value) } // Fork (Matrix Chat)
 
             val pushRequest = PushRequest(
                 pushDate = systemClock.epochMillis(),

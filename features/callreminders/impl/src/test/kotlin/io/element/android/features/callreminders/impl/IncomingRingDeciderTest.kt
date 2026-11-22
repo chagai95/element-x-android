@@ -7,6 +7,7 @@
 package io.element.android.features.callreminders.impl
 
 import com.google.common.truth.Truth.assertThat
+import io.element.android.features.callreminders.api.ringmode.RoomRingModes
 import io.element.android.features.callreminders.impl.incoming.Bridge
 import io.element.android.features.callreminders.impl.incoming.IncomingRing
 import io.element.android.features.callreminders.impl.incoming.IncomingRingDecider
@@ -106,5 +107,74 @@ class IncomingRingDeciderTest {
         assertThat(initialsOf("molly")).isEqualTo("M")
         assertThat(initialsOf("+41 79 123")).isNull()
         assertThat(initialsOf(null)).isNull()
+    }
+
+    // ---- early ring (chagai.21) ----
+
+    private fun push(room: String = websiteRoom) =
+        IncomingRingDecider.Push(eventId = "\$e1", sessionUserId = me, roomId = room, receivedAtMillis = now)
+
+    @Test
+    fun `a bare push in a ringing chat rings early, as the website when that chat was the website before`() {
+        val ring = IncomingRingDecider.decideEarly(
+            push(), settings(), earlyRing = true, recentPushes = 0,
+            label = RoomRingModes.RoomLabel("Chagai Website Ping", isWebsite = true),
+        )!!
+        assertThat(ring.early).isTrue()
+        assertThat(ring.kind).isEqualTo(IncomingRing.Kind.WebsiteVisitor)
+        assertThat(ring.roomName).isEqualTo("Chagai Website Ping")
+        assertThat(ring.id).isEqualTo("\$e1")
+        assertThat(ring.linkUrl).isNull()
+    }
+
+    @Test
+    fun `a bare push rings early as a chat message when nothing is remembered about the chat`() {
+        val ring = IncomingRingDecider.decideEarly(push(), settings(), earlyRing = true, recentPushes = 0, label = null)!!
+        assertThat(ring.kind).isEqualTo(IncomingRing.Kind.ChatMessage)
+        assertThat(ring.roomName).isNull()
+    }
+
+    @Test
+    fun `a bare push in an ordinary chat never rings early, not even if it is a WhatsApp call`() {
+        assertThat(IncomingRingDecider.decideEarly(push(room = "!other:x"), settings(), earlyRing = true, recentPushes = 0, label = null)).isNull()
+    }
+
+    @Test
+    fun `no early ring when switched off, or for a burst of pushes (an offline backlog being replayed)`() {
+        assertThat(IncomingRingDecider.decideEarly(push(), settings(), earlyRing = false, recentPushes = 0, label = null)).isNull()
+        assertThat(IncomingRingDecider.decideEarly(push(), settings(), earlyRing = true, recentPushes = IncomingRingDecider.BURST_THRESHOLD, label = null)).isNull()
+        assertThat(IncomingRingDecider.decideEarly(push(), settings(), earlyRing = true, recentPushes = 1, label = null)).isNotNull()
+    }
+
+    @Test
+    fun `the fetched message fills in an early ring, keeping its id`() {
+        val early = IncomingRingDecider.decideEarly(push(), settings(), earlyRing = true, recentPushes = 0, label = null)!!
+        val decided = IncomingRingDecider.decide(message(), settings(), now)
+        val refined = IncomingRingDecider.refine(early, decided) as IncomingRingDecider.Refinement.Update
+        assertThat(refined.ring.early).isFalse()
+        assertThat(refined.ring.id).isEqualTo(early.id)
+        assertThat(refined.ring.kind).isEqualTo(IncomingRing.Kind.WebsiteVisitor)
+        assertThat(refined.ring.linkUrl).startsWith("https://meet.ffmuc.net/")
+    }
+
+    @Test
+    fun `an early ring stops when the fetched message does not ring - own, stale, or a server ring request`() {
+        val early = IncomingRingDecider.decideEarly(push(), settings(), earlyRing = true, recentPushes = 0, label = null)!!
+        listOf(
+            message(sender = me),
+            message(at = now - IncomingRingDecider.MAX_AGE_MILLIS - 1),
+            message(body = "📞 RING: call Molly"),
+        ).forEach { m ->
+            assertThat(IncomingRingDecider.refine(early, IncomingRingDecider.decide(m, settings(), now)))
+                .isEqualTo(IncomingRingDecider.Refinement.Stop)
+        }
+    }
+
+    @Test
+    fun `the label remembered after a ring says whether the chat is the website`() {
+        val website = IncomingRingDecider.decide(message(), settings(), now)!!
+        assertThat(IncomingRingDecider.labelFor(website)).isEqualTo(RoomRingModes.RoomLabel("Chagai Website Ping", isWebsite = true))
+        val chat = IncomingRingDecider.decide(message(sender = "@molly:x", body = "hi"), settings(), now)!!
+        assertThat(IncomingRingDecider.labelFor(chat).isWebsite).isFalse()
     }
 }

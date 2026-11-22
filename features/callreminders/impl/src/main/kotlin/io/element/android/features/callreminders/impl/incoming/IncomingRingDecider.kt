@@ -6,6 +6,7 @@
 
 package io.element.android.features.callreminders.impl.incoming
 
+import io.element.android.features.callreminders.api.ringmode.RoomRingModes
 import io.element.android.features.callreminders.impl.remote.RemoteRing
 
 /**
@@ -69,6 +70,65 @@ object IncomingRingDecider {
         val kind = if (message.senderId == settings.callbotUserId) IncomingRing.Kind.WebsiteVisitor else IncomingRing.Kind.ChatMessage
         return message.toRing(kind, bridge = null, link = message.linkUrl)
     }
+
+    /** What the push itself says: no text, no sender — only where and which event. */
+    data class Push(
+        val eventId: String,
+        val sessionUserId: String,
+        val roomId: String,
+        val receivedAtMillis: Long,
+    )
+
+    /**
+     * **Early ring**: may a bare push ring at once, before its message is fetched?
+     *
+     * Only in a chat set to "Ring like a call" — there *every* incoming message rings, so the
+     * fetch cannot change the answer except in the rare cases that [decide] rejects (our own
+     * message, a "📞 RING:" request, a stale message, a non-message such as a reaction in an
+     * encrypted chat); those stop the early ring as soon as the fetch lands. A bridged
+     * "Incoming call" in an ordinary chat cannot be told apart from any other message until it is
+     * fetched, so it never rings early.
+     *
+     * [recentPushes] is how many pushes arrived in the last [BURST_WINDOW_MILLIS] *before* this
+     * one: a burst is a backlog being replayed after the phone was offline (ntfy keeps them), and
+     * those messages are usually old, so they wait for the fetch and its age check.
+     */
+    fun decideEarly(push: Push, settings: Settings, earlyRing: Boolean, recentPushes: Int, label: RoomRingModes.RoomLabel?): IncomingRing? {
+        if (!earlyRing) return null
+        if (push.roomId !in settings.ringingRooms) return null
+        if (recentPushes >= BURST_THRESHOLD) return null
+        return IncomingRing(
+            id = push.eventId,
+            kind = if (label?.isWebsite == true) IncomingRing.Kind.WebsiteVisitor else IncomingRing.Kind.ChatMessage,
+            sessionId = push.sessionUserId,
+            roomId = push.roomId,
+            roomName = label?.name,
+            senderName = null,
+            body = null,
+            linkUrl = null,
+            bridge = null,
+            receivedAtMillis = push.receivedAtMillis,
+            early = true,
+        )
+    }
+
+    /** The label to remember after a real (fetched) ring. */
+    fun labelFor(ring: IncomingRing) = RoomRingModes.RoomLabel(name = ring.roomName, isWebsite = ring.kind == IncomingRing.Kind.WebsiteVisitor)
+
+    /**
+     * The fetched message for an event that is ringing early: replace the placeholder with the real
+     * ring (same id), or stop it when [decide] says it does not ring after all.
+     */
+    sealed interface Refinement {
+        data class Update(val ring: IncomingRing) : Refinement
+        data object Stop : Refinement
+    }
+
+    fun refine(early: IncomingRing, decided: IncomingRing?): Refinement =
+        if (decided == null) Refinement.Stop else Refinement.Update(decided.copy(early = false, receivedAtMillis = decided.receivedAtMillis.takeIf { it > 0 } ?: early.receivedAtMillis))
+
+    const val BURST_WINDOW_MILLIS = 3_000L
+    const val BURST_THRESHOLD = 2
 
     private fun Message.toRing(kind: IncomingRing.Kind, bridge: Bridge?, link: String?) = IncomingRing(
         id = eventId,
