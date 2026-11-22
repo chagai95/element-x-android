@@ -34,6 +34,12 @@ dependencies {
 
     implementation(libs.kotlinx.collections.immutable)
     implementation(libs.matrix.emojibase.bindings)
+    // Fork (chagai.19): reaction favourites (settings screen + account-data sync).
+    implementation(projects.libraries.featureflag.api)
+    implementation(projects.libraries.preferences.api)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.corektx)
+    implementation(libs.serialization.json)
 
     testImplementation(projects.libraries.matrix.test)
     testCommonDependencies(libs, includeTestComposeView = true)

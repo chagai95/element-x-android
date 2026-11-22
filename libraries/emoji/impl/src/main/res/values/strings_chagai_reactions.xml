@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fork (Matrix Chat, chagai.19): reaction favourites. English only, like the other fork strings. -->
+<resources>
+    <string name="chagai_reactions_title">Reactions</string>
+    <string name="chagai_reactions_tab_picks">My picks</string>
+    <string name="chagai_reactions_tab_most_used">Most used</string>
+
+    <string name="chagai_reactions_preview_header">Your quick reactions</string>
+    <string name="chagai_reactions_preview_description">What you see when you long-press a message. Swipe the row there for more.</string>
+
+    <string name="chagai_reactions_mode_header">Fill the row with</string>
+    <string name="chagai_reactions_mode_smart">Smart (recommended)</string>
+    <string name="chagai_reactions_mode_smart_description">Your picks first, then the ones you use most, plus your two latest</string>
+    <string name="chagai_reactions_mode_picks">My picks</string>
+    <string name="chagai_reactions_mode_picks_description">Your picks in your order, then the rest</string>
+    <string name="chagai_reactions_mode_most_used">Most used</string>
+    <string name="chagai_reactions_mode_most_used_description">Your most-used emojis, by count</string>
+    <string name="chagai_reactions_mode_recent">Recent</string>
+    <string name="chagai_reactions_mode_recent_description">The emojis you reacted with last</string>
+
+    <string name="chagai_reactions_picks_header">My picks</string>
+    <string name="chagai_reactions_picks_description">Shown first, in this order. Use the arrows to move one.</string>
+    <string name="chagai_reactions_picks_empty">No picks yet. Add one, or tap a suggestion below.</string>
+    <string name="chagai_reactions_picks_add">Add emoji</string>
+    <string name="chagai_reactions_picks_suggestions">From your most used, tap to add:</string>
+    <string name="chagai_reactions_pick_position">#%1$d</string>
+    <string name="chagai_reactions_move_up">Move up</string>
+    <string name="chagai_reactions_move_down">Move down</string>
+    <string name="chagai_reactions_remove">Remove</string>
+
+    <string name="chagai_reactions_stats_header">Your emoji statistics</string>
+    <string name="chagai_reactions_stats_summary">%1$s reactions with %2$d different emojis, your whole history included. Synced with your account.</string>
+    <string name="chagai_reactions_stats_since_reset">%1$s reactions with %2$d different emojis since you reset on %3$s. Synced with your account.</string>
+    <string name="chagai_reactions_stats_empty">Nothing counted yet. Every reaction you send is counted.</string>
+    <string name="chagai_reactions_stats_count">#%1$d · %2$s times</string>
+    <string name="chagai_reactions_stats_last">last used %1$s</string>
+    <string name="chagai_reactions_stats_show_all">Show all %1$d</string>
+    <string name="chagai_reactions_stats_show_less">Show fewer</string>
+    <string name="chagai_reactions_stats_reset">Reset statistics</string>
+    <string name="chagai_reactions_stats_reset_title">Reset your emoji statistics?</string>
+    <string name="chagai_reactions_stats_reset_content">All counts start again from zero, on every device. Your picks stay.</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fork (Matrix Chat, chagai.19). -->
+<resources>
+    <string name="chagai_preferences_reactions">Reactions</string>
+    <string name="chagai_preferences_reactions_description">Your quick reactions, picks and emoji statistics</string>
+</resources>

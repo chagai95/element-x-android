@@ -38,6 +38,7 @@ import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.preferences.impl.R
 import io.element.android.features.preferences.impl.account.PreferencesAccountView
+import io.element.android.features.preferences.impl.chagai.ReactionsPreference
 import io.element.android.features.preferences.impl.user.UserPreferences
 import io.element.android.features.preferences.impl.userstatus.UserStatusState
 import io.element.android.features.preferences.impl.userstatus.UserStatusView
@@ -335,6 +336,7 @@ private fun AppSettingsSection(
             leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.LocationPin())),
             onClick = onOpenLocationSettings,
         )
+        ReactionsPreference() // Fork (chagai.19)
     }
 }
 

@@ -44,6 +44,7 @@ import io.element.android.libraries.architecture.Presenter
 import io.element.android.libraries.dateformatter.api.DateFormatter
 import io.element.android.libraries.dateformatter.api.DateFormatterMode
 import io.element.android.libraries.di.RoomScope
+import io.element.android.libraries.emoji.api.chagai.QuickReactionsHook
 import io.element.android.libraries.emoji.api.recentemojis.GetRecentEmojis
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.featureflag.api.FeatureFlags
@@ -164,7 +165,8 @@ class DefaultActionListPresenter(
                 verifiedUserSendFailure = verifiedUserSendFailure,
                 actions = actions.toImmutableList(),
                 // Merge suggested and recent emojis, removing duplicates and returning at most 100
-                recentEmojis = (suggestedEmojis + recentEmojis).distinct()
+                // Fork (chagai.19): his picks / most used / recent, see QuickReactionsHook.
+                recentEmojis = QuickReactionsHook.order(suggestedEmojis, recentEmojis)
                     .take(100)
                     .toImmutableList()
             )

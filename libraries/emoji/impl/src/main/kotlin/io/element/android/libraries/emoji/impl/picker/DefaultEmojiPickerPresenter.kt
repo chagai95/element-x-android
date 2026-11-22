@@ -28,9 +28,12 @@ import io.element.android.libraries.designsystem.theme.components.SearchBarResul
 import io.element.android.libraries.di.SessionScope
 import io.element.android.libraries.emoji.api.picker.EmojiPickerPresenter
 import io.element.android.libraries.emoji.api.picker.EmojiPickerState
+import io.element.android.libraries.emoji.api.recentemojis.EmptyGetRecentEmojis
 import io.element.android.libraries.emoji.api.recentemojis.GetRecentEmojis
 import io.element.android.libraries.emoji.impl.EmojibaseProvider
 import io.element.android.libraries.emoji.impl.R
+import io.element.android.libraries.emoji.impl.chagai.EmojiFavoritesStore
+import io.element.android.libraries.emoji.impl.chagai.FavoriteTabs
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -84,7 +87,8 @@ class DefaultEmojiPickerPresenter(
                     (listOf(recentCategory) + baseCategories).toImmutableList()
                 }
                 EmojiPickerData(
-                    categories = categories,
+                    // Fork (chagai.19): "My picks" + "Most used" tabs for reactions (not for the status emoji picker).
+                    categories = if (getRecentEmojis === EmptyGetRecentEmojis) categories else FavoriteTabs.withFavoriteTabs(categories, store.allEmojis, EmojiFavoritesStore.getIfCreated()?.doc?.value),
                     allEmojis = store.allEmojis,
                 )
             }
