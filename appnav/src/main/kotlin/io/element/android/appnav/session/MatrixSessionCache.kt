@@ -17,6 +17,7 @@ import dev.zacsweers.metro.SingleIn
 import io.element.android.libraries.androidutils.hash.hash
 import io.element.android.features.callreminders.api.CallReminderSessionObserver
 import io.element.android.features.notes.api.NotesSessionObserver
+import io.element.android.features.transcribetranslate.api.TranscribeTranslateSessionObserver
 import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.MatrixClientProvider
 import io.element.android.libraries.matrix.api.auth.MatrixAuthenticationService
@@ -50,6 +51,8 @@ class MatrixSessionCache(
     private val notesSessionObserverFactory: NotesSessionObserver.Factory,
     // Chagai fork: keeps the pusher alive and clears notifications of chats read elsewhere.
     private val pushSessionObserverFactory: PushSessionObserver.Factory,
+    // Chagai fork (chagai.22): voice transcripts + translation from his server need the session.
+    private val transcribeTranslateSessionObserverFactory: TranscribeTranslateSessionObserver.Factory,
 ) : MatrixClientProvider {
     private val sessionIdsToMatrixSession = ConcurrentHashMap<SessionId, InMemoryMatrixSession>()
     private val restoreMutex = Mutex()
@@ -143,6 +146,10 @@ class MatrixSessionCache(
             sessionCoroutineScope = matrixClient.sessionCoroutineScope,
         ).start()
         pushSessionObserverFactory.create(
+            matrixClient = matrixClient,
+            sessionCoroutineScope = matrixClient.sessionCoroutineScope,
+        ).start()
+        transcribeTranslateSessionObserverFactory.create(
             matrixClient = matrixClient,
             sessionCoroutineScope = matrixClient.sessionCoroutineScope,
         ).start()

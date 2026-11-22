@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (c) 2026 Chagai Friedlander
+  ~
+  ~ SPDX-License-Identifier: AGPL-3.0-only
+  -->
+<!-- Fork (Matrix Chat, chagai.22): Settings → Transcription & translation. English only. -->
+<resources>
+    <string name="chagai_tt_settings_title">Transcription &amp; translation</string>
+    <string name="chagai_tt_settings_unavailable">This works when you are signed in on chagai.website — it uses your own server.</string>
+    <string name="chagai_tt_settings_voice_header">Voice messages</string>
+    <string name="chagai_tt_settings_auto_show">Show transcripts automatically</string>
+    <string name="chagai_tt_settings_auto_show_description">When your server has already transcribed a voice message (it usually has), the text appears right under it. Off: tap “Transcript”.</string>
+    <string name="chagai_tt_settings_transcribe_language">Language for new transcriptions</string>
+    <string name="chagai_tt_settings_transcribe_language_description">Only used when your server has to transcribe a voice message on the spot. Auto lets Whisper detect it.</string>
+    <string name="chagai_tt_settings_translate_header">Translation</string>
+    <string name="chagai_tt_settings_shared">The language, auto-translate and each chat\'s own choice are shared with your Cinny web app.</string>
+    <string name="chagai_tt_settings_target">Translate into</string>
+    <string name="chagai_tt_settings_target_description">Your language: what “Translate” and auto-translate use.</string>
+    <string name="chagai_tt_settings_global_auto">Auto-translate every chat</string>
+    <string name="chagai_tt_settings_global_auto_description">Other people\'s messages are translated by themselves. A chat\'s own setting (in its details) wins.</string>
+    <string name="chagai_tt_settings_reset_rooms">Reset %1$d chats to this setting</string>
+    <string name="chagai_tt_settings_reset_rooms_description">Remove the chats\' own auto-translate choices.</string>
+    <string name="chagai_tt_settings_inline">“Translate” under messages</string>
+    <string name="chagai_tt_settings_inline_description">The small “Translate ⌄” line under each text message, as in Cinny. Off: long-press a message → Translate.</string>
+    <string name="chagai_tt_settings_hide_same">Skip messages already in your language</string>
+    <string name="chagai_tt_settings_hide_same_description">Auto-translate stays quiet on messages that are already in the target language.</string>
+    <string name="chagai_tt_settings_server_header">Your server</string>
+    <string name="chagai_tt_settings_check">Check the connection</string>
+    <string name="chagai_tt_settings_check_description">Asks your server whether transcripts and translation work with this login.</string>
+    <string name="chagai_tt_settings_checking">Checking…</string>
+    <string name="chagai_tt_settings_check_result">Transcripts: %1$s · Translation: %2$s</string>
+    <string name="chagai_tt_settings_ok">working</string>
+    <string name="chagai_tt_settings_not_ok">not working</string>
+    <string name="chagai_tt_settings_clear">Clear saved transcripts and translations</string>
+    <string name="chagai_tt_settings_cleared">Cleared</string>
+    <string name="chagai_tt_settings_clear_description">They are kept on this phone so each one is fetched only once.</string>
+    <string name="chagai_tt_settings_privacy">Everything runs on your own server: Whisper for voice messages, offline “Libre” (argos) for translation — nothing goes to a cloud service. Transcripts and translations are shown only in the app and never posted to the chat.</string>
+</resources>

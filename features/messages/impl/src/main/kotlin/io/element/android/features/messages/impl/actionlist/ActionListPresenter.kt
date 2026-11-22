@@ -239,6 +239,8 @@ class DefaultActionListPresenter(
             if (timelineItem.isRemote) {
                 add(TimelineItemAction.CopyLink)
             }
+            // Fork (chagai.22): Translate / Show transcript, when his server is reachable.
+            ChagaiTranscribeTranslateActions.forItem(timelineItem).forEach(::add)
             if (isDeveloperModeEnabled) {
                 add(TimelineItemAction.ViewSource)
             }

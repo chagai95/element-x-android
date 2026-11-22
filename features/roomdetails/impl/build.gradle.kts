@@ -27,6 +27,8 @@ setupDependencyInjection()
 
 dependencies {
     implementation(projects.appconfig)
+    // Fork (chagai.22): room details → Translation.
+    implementation(projects.features.transcribetranslate.api)
     implementation(projects.libraries.core)
     implementation(projects.libraries.architecture)
     implementation(projects.libraries.matrix.api)

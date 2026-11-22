@@ -34,6 +34,8 @@ dependencies {
     implementation(projects.features.location.api)
     implementation(projects.features.poll.api)
     implementation(projects.features.roomcall.api)
+    // Fork (chagai.22): voice transcripts + translation under messages.
+    implementation(projects.features.transcribetranslate.api)
     implementation(projects.libraries.androidutils)
     implementation(projects.libraries.core)
     implementation(projects.libraries.architecture)

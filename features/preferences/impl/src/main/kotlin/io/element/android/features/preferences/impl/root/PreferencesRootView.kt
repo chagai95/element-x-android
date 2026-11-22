@@ -39,6 +39,7 @@ import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.preferences.impl.R
 import io.element.android.features.preferences.impl.account.PreferencesAccountView
 import io.element.android.features.preferences.impl.chagai.ReactionsPreference
+import io.element.android.features.preferences.impl.chagai.TranscribeTranslatePreference
 import io.element.android.features.preferences.impl.chagai.UpdateLine
 import io.element.android.features.preferences.impl.user.UserPreferences
 import io.element.android.features.preferences.impl.userstatus.UserStatusState
@@ -339,6 +340,7 @@ private fun AppSettingsSection(
             onClick = onOpenLocationSettings,
         )
         ReactionsPreference() // Fork (chagai.19)
+        TranscribeTranslatePreference() // Fork (chagai.22)
     }
 }
 

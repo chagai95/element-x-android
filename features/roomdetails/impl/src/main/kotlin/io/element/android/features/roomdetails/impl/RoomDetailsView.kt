@@ -8,6 +8,7 @@
 
 package io.element.android.features.roomdetails.impl
 
+import io.element.android.features.transcribetranslate.api.ui.RoomAutoTranslateSection
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -311,6 +312,8 @@ fun RoomDetailsView(
                     )
                 }
             }
+            // Fork (chagai.22): auto-translate this chat (shared with his Cinny).
+            RoomAutoTranslateSection(roomId = state.roomId.value)
             if (state.isEncrypted) {
                 PreferenceCategory(
                     title = stringResource(R.string.screen_room_details_security_title)

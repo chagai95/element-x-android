@@ -117,3 +117,23 @@ own server. Implemented in `features/rageshake/impl/.../chagai/LiveLogs*`, `Push
   providers are compiled in but inert, and the opt-in prompt has nothing to send anywhere.
 - **No renaming of internal packages or on-disk stores.** It would orphan existing app data and
   make every upstream merge a conflict. See `BRANDING.md` §7.
+
+## Voice transcripts and translation (chagai.22)
+
+The same transcripts and translations as his Cinny web app, from his own server (Whisper for voice,
+offline argos for text — nothing goes to a cloud service, nothing is posted to the chat):
+
+- **Voice messages** show their transcript right underneath — the one his server already made
+  automatically, so no 🎤 reaction and no tap are needed. When there is none yet, tap
+  **Transcript** (or long-press → **Show transcript**) and the server transcribes it on the spot.
+  Copy it, translate it, hide it.
+- **Text messages** have a small **Translate ⌄** line (tap = his language, ⌄ = another one), and
+  long-press → **Translate**.
+- **Auto-translate** every chat or just one (room details → Translation), with its own language —
+  the same switches as in Cinny, shared through his account.
+- **Settings → Transcription & translation**: show transcripts automatically, language for new
+  transcriptions, translate into, auto-translate everywhere, the "Translate" line on/off, check the
+  connection, clear the saved results.
+
+Details and the parity table: `TRANSCRIBE-TRANSLATE.md`.
+

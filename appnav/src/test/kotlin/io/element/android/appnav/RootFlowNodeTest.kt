@@ -44,6 +44,7 @@ import io.element.android.libraries.matrix.test.FakeSdkMetadata
 import io.element.android.libraries.matrix.test.auth.FakeMatrixAuthenticationService
 import io.element.android.libraries.matrix.test.permalink.FakePermalinkParser
 import io.element.android.libraries.matrix.ui.media.test.FakeImageLoaderHolder
+import io.element.android.features.transcribetranslate.api.TranscribeTranslateSessionObserver
 import io.element.android.libraries.push.api.chagai.PushSessionObserver
 import io.element.android.libraries.oauth.test.FakeOAuthActionFlow
 import io.element.android.libraries.oauth.test.FakeOAuthIntentResolver
@@ -134,6 +135,7 @@ class RootFlowNodeTest : RobolectricTest() {
             callReminderSessionObserverFactory = FakeCallReminderSessionObserver.Factory(),
             notesSessionObserverFactory = FakeNotesSessionObserver.Factory(),
             pushSessionObserverFactory = PushSessionObserver.Factory { _, _ -> PushSessionObserver {} },
+            transcribeTranslateSessionObserverFactory = TranscribeTranslateSessionObserver.Factory { _, _ -> TranscribeTranslateSessionObserver {} },
         )
         val parentNode = FakeParentNode(
             graph = FakeNodeFactoriesBindings(

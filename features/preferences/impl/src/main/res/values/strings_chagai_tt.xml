@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (c) 2026 Chagai Friedlander
+  ~
+  ~ SPDX-License-Identifier: AGPL-3.0-only
+  -->
+<resources>
+    <string name="chagai_preferences_transcribe_translate">Transcription &amp; translation</string>
+    <string name="chagai_preferences_transcribe_translate_description">Voice-message transcripts and translation from your own server</string>
+</resources>

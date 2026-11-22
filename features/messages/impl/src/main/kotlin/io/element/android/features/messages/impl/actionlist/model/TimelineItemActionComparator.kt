@@ -27,6 +27,9 @@ class TimelineItemActionComparator : Comparator<TimelineItemAction> {
         TimelineItemAction.Pin,
         TimelineItemAction.Unpin,
         TimelineItemAction.CopyText,
+        // Fork (chagai.22)
+        TimelineItemAction.Translate,
+        TimelineItemAction.ShowTranscript,
         TimelineItemAction.CopyCaption,
         TimelineItemAction.RemoveCaption,
         TimelineItemAction.ViewSource,

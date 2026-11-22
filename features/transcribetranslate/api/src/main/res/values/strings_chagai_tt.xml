@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (c) 2026 Chagai Friedlander
+  ~
+  ~ SPDX-License-Identifier: AGPL-3.0-only
+  -->
+<!-- Fork (Matrix Chat, chagai.22): voice-message transcripts and message translation. English only. -->
+<resources>
+    <!-- Voice messages -->
+    <string name="chagai_tt_transcript">Transcript</string>
+    <string name="chagai_tt_transcript_show">Transcript</string>
+    <string name="chagai_tt_transcript_hide">Hide</string>
+    <string name="chagai_tt_transcript_looking">Looking up the automatic transcript…</string>
+    <string name="chagai_tt_transcript_transcribing">Transcribing now…</string>
+    <string name="chagai_tt_transcript_pending">Your server is transcribing this voice message…</string>
+    <string name="chagai_tt_transcript_skipped">The automatic transcription skips this chat.</string>
+    <string name="chagai_tt_transcript_transcribe_now">Transcribe now</string>
+    <string name="chagai_tt_transcript_empty">No words were recognised in this voice message.</string>
+    <string name="chagai_tt_transcript_error">Could not get the transcript: %1$s</string>
+    <string name="chagai_tt_retry">Retry</string>
+    <string name="chagai_tt_copy">Copy</string>
+    <string name="chagai_tt_copied">Copied</string>
+    <string name="chagai_tt_more">Show all</string>
+    <string name="chagai_tt_less">Show less</string>
+    <string name="chagai_tt_origin_automatic">From automatic transcription</string>
+    <string name="chagai_tt_origin_earlier">Transcribed earlier in the app</string>
+    <string name="chagai_tt_origin_now">Transcribed just now</string>
+    <string name="chagai_tt_origin_polished">polished</string>
+    <string name="chagai_tt_draft_polling">Draft — a better version is on its way…</string>
+    <string name="chagai_tt_draft">Draft — a better version is still being made.</string>
+
+    <!-- Translation -->
+    <string name="chagai_tt_translate">Translate</string>
+    <string name="chagai_tt_translate_hide">Hide translation</string>
+    <string name="chagai_tt_translate_choose">Choose a language</string>
+    <string name="chagai_tt_translation_header">%1$s translation</string>
+    <string name="chagai_tt_translation_from">from %1$s</string>
+    <string name="chagai_tt_translation_same">already in this language</string>
+    <string name="chagai_tt_translation_error">Translation failed: %1$s</string>
+    <string name="chagai_tt_translating">Translating…</string>
+    <string name="chagai_tt_auto_this_chat">Auto-translate this chat</string>
+
+    <!-- Room details -->
+    <string name="chagai_tt_room_section">Translation</string>
+    <string name="chagai_tt_room_auto_override">Automatically translate incoming messages in this chat. This overrides your global setting.</string>
+    <string name="chagai_tt_room_auto_follows_on">Follows your global setting (currently on).</string>
+    <string name="chagai_tt_room_auto_follows_off">Follows your global setting (currently off). Turn on to auto-translate just this chat.</string>
+    <string name="chagai_tt_room_target">Translate this chat into</string>
+    <string name="chagai_tt_room_reset">Use global setting</string>
+    <string name="chagai_tt_room_reset_description">Remove this chat\'s own setting and follow the global one again.</string>
+    <string name="chagai_tt_sync_note">Shared with your Cinny web app.</string>
+</resources>
