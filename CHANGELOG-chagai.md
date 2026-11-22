@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.18 — 2026-11-22
+
+- Message notifications no longer vibrate; they still make their sound and pop up. Calls, chats set to ring like a call and call reminders still ring and vibrate. New: the app sends its own logs to your server every 15 minutes and right after a crash or a notification problem (Settings → Notifications → 'Send app logs to my server', on by default), and logs every step of each notification so a missing one can be traced.
+
 ## 26.09.4-chagai.17 — 2026-11-22
 
 - WhatsApp calls now open WhatsApp Business (switch in Call reminders → Settings → 'Open WhatsApp calls in'). If you use our own ntfy server, notifications now go straight to it instead of through the public relay.
