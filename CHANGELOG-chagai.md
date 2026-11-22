@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.17 — 2026-11-22
+
+- WhatsApp calls now open WhatsApp Business (switch in Call reminders → Settings → 'Open WhatsApp calls in'). If you use our own ntfy server, notifications now go straight to it instead of through the public relay.
+
 ## 26.09.4-chagai.16 — 2026-11-21
 
 - Notifications and calls keep arriving with the app closed: if the server drops the phone's push link, the app now restores it by itself within about 15 minutes (before: only when you opened the app). Chats read elsewhere are cleared more reliably, including threads and whenever the app syncs. Call reminders now shows a 'Can a call wake this phone?' checklist with one-tap fixes (full-screen call screen, battery, alarms, Xiaomi lock-screen settings).
