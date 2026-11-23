@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.23 — 2026-11-23
+
+- 'Open link' and 'Dismiss' (call screen and notifications) now also mark the chat as read.
+
 ## 26.09.4-chagai.22 — 2026-11-22
 
 - Voice messages now show their transcript right underneath — the one your server already made, no 🎤 and no tap needed (or tap Transcript to have it transcribed now). Text messages get a small 'Translate ⌄' and long-press → Translate; auto-translate a chat in its details — the same settings as in Cinny. Settings → Transcription & translation.
