@@ -18,8 +18,8 @@ import io.element.android.features.callreminders.impl.remote.RemoteRing
  *    [RemoteRing]), never anything older than [MAX_AGE_MILLIS] — a push that sat in Doze for an
  *    hour must not ring for a visitor who left long ago. A late message still gets its ordinary
  *    notification; only the ring is skipped.
- * 2. A bridge's "Incoming call. Use the WhatsApp app to answer." rings — in any chat — when the
- *    bridged-calls switch is on.
+ * 2. A bridge's call notice rings — in any chat — when the bridged-calls switch is on (see
+ *    [isCallNotice] for every bridge's wording).
  * 3. Any other message rings only in a chat the user set to "Ring like a call". In such a chat the
  *    callbot's messages read as a website visitor; anyone else's as a message.
  */
@@ -28,10 +28,24 @@ object IncomingRingDecider {
     const val MAX_AGE_MILLIS = 120_000L
 
     /**
-     * "Incoming call", "Incoming video call", "Incoming voice call" at the start of the notice —
-     * not "Missed call", which must not ring.
+     * "Incoming call", "Incoming video call", "Incoming group call", "📲 Incoming call from Anna"
+     * at the start of the notice — not "Missed call" / "Call missed", which must not ring.
+     *
+     * Real wording per bridge on his server (Synapse, read-only, 2026-11-23):
+     * * WhatsApp: "Incoming call. Use the WhatsApp app to answer." / "Incoming group call. …" (m.text)
+     * * Signal: "Incoming call" (m.notice)
+     * * Teams (his v31.4 build): "📲 Incoming call from <name>" (m.notice)
      */
-    private val CALL_NOTICE = Regex("""^\s*(?:📞|📹)?\s*incoming\s+(?:video\s+|voice\s+|audio\s+)?call\b""", RegexOption.IGNORE_CASE)
+    private val CALL_NOTICE = Regex("""^\s*(?:📞|📹|📲|☎️?)?\s*incoming\s+(?:(?:group|video|voice|audio)\s+)*call\b""", RegexOption.IGNORE_CASE)
+
+    /**
+     * "Started a call" / "Started a video call" (Telegram, m.notice), "* Rachel started a call"
+     * (the old Telegram bridge's emote), "wawrys77 started an audio call" (Instagram),
+     * "**Started a call.** Open Facebook Messenger to answer." (the old Facebook bridge).
+     * Ordinary words, so it only counts when the sender is a bridge puppet ([Bridge.fromSender]).
+     */
+    private val STARTED_CALL = Regex("""^\s*\**\s*(?:\S+\s+){0,4}?started\s+an?\s+(?:(?:group|video|voice|audio)\s+)*call\b""", RegexOption.IGNORE_CASE)
+    private val GROUP_CALL = Regex("""\bgroup\s+(?:video\s+|voice\s+)?call\b""", RegexOption.IGNORE_CASE)
     private val USE_THE_APP = Regex("""use the (.+?) app to answer""", RegexOption.IGNORE_CASE)
 
     data class Message(
@@ -54,6 +68,12 @@ object IncomingRingDecider {
 
     fun isBridgedCallNotice(body: String?): Boolean = body != null && CALL_NOTICE.containsMatchIn(body)
 
+    /** Any bridge's "someone is calling you" notice, see [CALL_NOTICE] and [STARTED_CALL]. */
+    fun isCallNotice(senderId: String, body: String?): Boolean =
+        isBridgedCallNotice(body) || (body != null && Bridge.fromSender(senderId) != null && STARTED_CALL.containsMatchIn(body))
+
+    fun isGroupCall(body: String?): Boolean = body != null && GROUP_CALL.containsMatchIn(body)
+
     fun bridgeOf(senderId: String, body: String?): Bridge? =
         body?.let { USE_THE_APP.find(it)?.groupValues?.get(1)?.let(Bridge::fromName) } ?: Bridge.fromSender(senderId)
 
@@ -63,8 +83,10 @@ object IncomingRingDecider {
         // A timestamp of 0 means "unknown"; better to ring than to drop a real visitor.
         if (message.timestampMillis > 0 && nowMillis - message.timestampMillis > MAX_AGE_MILLIS) return null
 
-        if (settings.bridgedCallsRing && isBridgedCallNotice(message.body)) {
-            return message.toRing(IncomingRing.Kind.BridgedCall, bridge = bridgeOf(message.senderId, message.body), link = null)
+        if (settings.bridgedCallsRing && isCallNotice(message.senderId, message.body)) {
+            val bridge = bridgeOf(message.senderId, message.body)
+            return message.toRing(IncomingRing.Kind.BridgedCall, bridge = bridge, link = null)
+                .copy(appLink = bridge?.chatLink(message.senderId, groupCall = isGroupCall(message.body)))
         }
         if (message.roomId !in settings.ringingRooms) return null
         val kind = if (message.senderId == settings.callbotUserId) IncomingRing.Kind.WebsiteVisitor else IncomingRing.Kind.ChatMessage
@@ -126,6 +148,36 @@ object IncomingRingDecider {
 
     fun refine(early: IncomingRing, decided: IncomingRing?): Refinement =
         if (decided == null) Refinement.Stop else Refinement.Update(decided.copy(early = false, receivedAtMillis = decided.receivedAtMillis.takeIf { it > 0 } ?: early.receivedAtMillis))
+
+    /**
+     * A second ringing message **in the same chat while it is still ringing** (the callbot sends
+     * two within 2-4 s: "the visitor … turned on their mic" then "someone is … in the call room
+     * with you now"). It does not start a new ring — that replaced the ringing notification and
+     * the call screen with a placeholder that had no link, so "Open link" vanished after a few
+     * seconds, leaving only Dismiss (chagai.23 and older). Instead it is folded into the ring
+     * that is going: same id (so the call screen, the timeout and the buttons stay), newer text,
+     * and a link / app only ever *added*, never lost. A bare push (early) adds nothing but its id.
+     */
+    fun absorb(current: IncomingRing, next: IncomingRing): IncomingRing = current.copy(
+        kind = if (next.early) current.kind else next.kind,
+        roomName = next.roomName ?: current.roomName,
+        senderName = next.senderName ?: current.senderName,
+        body = next.body ?: current.body,
+        linkUrl = next.linkUrl ?: current.linkUrl,
+        bridge = next.bridge ?: current.bridge,
+        appLink = next.appLink ?: current.appLink,
+    )
+
+    /**
+     * After he *answered* (Open …) or dismissed a ring, the same chat does not ring again for
+     * [QUIET_AFTER_HANDLED_MILLIS]: the callbot's follow-up "… in the call room with you now"
+     * arrives 2-4 s later and must not ring a second time for the call he is already joining.
+     * The follow-up is marked read too, so a handled call leaves no unread behind.
+     */
+    fun isQuietAfterHandled(handledAtMillis: Long?, nowMillis: Long): Boolean =
+        handledAtMillis != null && nowMillis - handledAtMillis in 0..QUIET_AFTER_HANDLED_MILLIS
+
+    const val QUIET_AFTER_HANDLED_MILLIS = 30_000L
 
     const val BURST_WINDOW_MILLIS = 3_000L
     const val BURST_THRESHOLD = 2

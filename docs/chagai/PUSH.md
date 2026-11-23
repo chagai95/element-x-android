@@ -338,6 +338,12 @@ high-priority messages mostly show nothing; ntfy has no such rule.
   mentioning @me / the room → notify + sound ring. Synapse's own MSC4075 rules are off here
   (`msc4075_enabled: false`), so in an unencrypted room these events never pushed at all.
 
+**Other bridges' calls (2026-11-23, record + undo `matrix-os/data/pushrules/bridge-call-rules-20261123.json`):**
+Signal "Incoming call" and Telegram "Started a call" (both m.notice) and Meta call logs carry
+`com.beeper.action_message.type=call`, so `chagai-bridged-call-ring` (above
+`.m.rule.suppress_notices`) already pushes them high. Teams' "📲 Incoming call from <name>" has no
+such field → new `chagai-teams-call-ring` (sender `@msteams_*` + body `Incoming call from *`).
+
 **Phone side — where the time went, and the fixes:**
 
 | Step | Before | chagai.21 |

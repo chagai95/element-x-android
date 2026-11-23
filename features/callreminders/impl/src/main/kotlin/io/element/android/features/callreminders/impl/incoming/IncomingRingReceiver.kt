@@ -27,6 +27,7 @@ import timber.log.Timber
  *   (a reaction, a call event, filtered by push rules, failed): stops an early ring for it.
  * * [ACTION_RING_NOW] — the exact-alarm trampoline from [IncomingRinger.start].
  * * [ACTION_DISMISS] — the notification's Dismiss button (stops the ring and marks the chat read).
+ * * [ACTION_DISMISS_MISSED] — Dismiss on the "Missed" notification (marks the chat read).
  *
  * Not exported: only this app sends to it. The push module normally calls [onReceive] directly,
  * in-process (`InProcessHandOff`), so no broadcast queue sits between the push and the ring.
@@ -39,6 +40,7 @@ class IncomingRingReceiver : BroadcastReceiver() {
             ACTION_NOT_A_RING -> intent.getStringExtra("event_id")?.let { IncomingRinger.cancelEarly(context, it) }
             ACTION_RING_NOW -> IncomingRing.readFrom(intent)?.let { IncomingRinger.startFromAlarm(context, it) }
             ACTION_DISMISS -> IncomingRing.readFrom(intent)?.let { IncomingRinger.dismiss(context, it) } ?: IncomingRinger.dismiss(context)
+            ACTION_DISMISS_MISSED -> IncomingRing.readFrom(intent)?.let { IncomingRinger.dismissMissed(context, it) }
         }
     }
 
@@ -66,6 +68,11 @@ class IncomingRingReceiver : BroadcastReceiver() {
         )
         if (ring != null && ring.kind != IncomingRing.Kind.BridgedCall) {
             modes.rememberLabel(ring.roomId, IncomingRingDecider.labelFor(ring))
+        }
+        // A follow-up already folded into the ring that is going: add its text / link to it.
+        if (IncomingRinger.isFollowUp(message.eventId)) {
+            IncomingRinger.applyFollowUp(context, message.eventId, ring)
+            return
         }
         // An early ring for this very event is going: fill it in (or stop it), never ring twice.
         val early = IncomingRinger.earlyRingFor(message.eventId)
@@ -109,6 +116,14 @@ class IncomingRingReceiver : BroadcastReceiver() {
         const val ACTION_NOT_A_RING = "website.chagai.matrixchat.NOT_A_RING"
         const val ACTION_RING_NOW = "website.chagai.matrixchat.INCOMING_RING_NOW"
         const val ACTION_DISMISS = "website.chagai.matrixchat.INCOMING_RING_DISMISS"
+        const val ACTION_DISMISS_MISSED = "website.chagai.matrixchat.INCOMING_RING_DISMISS_MISSED"
+
+        fun dismissMissedIntent(context: Context, ring: IncomingRing): PendingIntent = PendingIntent.getBroadcast(
+            context,
+            ring.id.hashCode() + 5,
+            ring.writeTo(Intent(context, IncomingRingReceiver::class.java).setAction(ACTION_DISMISS_MISSED)),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
 
         fun dismissIntent(context: Context, ring: IncomingRing): PendingIntent = PendingIntent.getBroadcast(
             context,

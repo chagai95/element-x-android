@@ -35,7 +35,7 @@
             <action android:name="android.intent.action.DIAL" />
             <data android:scheme="tel" />
         </intent>
-        <!-- "Open link" on the call screen and the callbot's notification. -->
+        <!-- "Open call" / "Open link" on the call screen and the callbot's notification. -->
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <category android:name="android.intent.category.BROWSABLE" />
@@ -53,6 +53,15 @@
         <package android:name="com.facebook.orca" />
         <package android:name="com.facebook.mlite" />
         <package android:name="com.instagram.android" />
+        <package android:name="com.instagram.lite" />
+        <package android:name="org.telegram.messenger.beta" />
+        <package android:name="org.telegram.plus" />
+        <package android:name="com.linkedin.android" />
+        <package android:name="com.microsoft.teams" />
+        <!-- "Open call": the website's Jitsi call opens in his Jitsi build, else the stock Jitsi app
+             (appconfig ChagaiCallLinks.JITSI_APPS). -->
+        <package android:name="org.jitsi.meet.chagai" />
+        <package android:name="org.jitsi.meet" />
         <!-- "Can a call wake this phone?": is ntfy (the push carrier) allowed to run in the background? -->
         <package android:name="io.heckel.ntfy" />
     </queries>

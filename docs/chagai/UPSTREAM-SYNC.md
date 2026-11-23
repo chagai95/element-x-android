@@ -24,7 +24,7 @@ listed conflicts by hand), walk the checklist below, then `./release.sh --notes 
 | 5 | Notes in a Matrix "📝 Notes" room + version history | `:features:notes:impl:testDebugUnitTest` | create/edit/restore a note; it appears in the room from another client |
 | 6 | Push sets itself up (pusher before verification, reachable gateway) | `:libraries:push:impl:testDebugUnitTest` | Settings → Notifications shows UnifiedPush distributor; a message wakes the phone (PUSH.md) |
 | 8 | Matrix Chat notification icon ("[m]", not Element's) | `app/src/main/res/drawable/ic_notification.xml` exists and wins the merge | a notification shows the [m] |
-| 9 | Callbot "Open link" action + per-chat "Ring like a call" + incoming-call screen (bridged calls → Open WhatsApp) | `:features:callreminders:impl:testDebugUnitTest` (IncomingRingDeciderTest), `:libraries:push:impl:testDebugUnitTest` (MessageLinksTest) | Settings → Call reminders → Test the call screen |
+| 9 | Callbot "Open call" action (Jitsi app) + per-chat "Ring like a call" + incoming-call screen (bridged calls of every app → Open <App>; follow-ups folded into the ring) | `:features:callreminders:impl:testDebugUnitTest` (IncomingRingDeciderTest, BridgedCallsTest, FollowUpRingTest), `:libraries:push:impl:testDebugUnitTest` (MessageLinksTest) | Settings → Call reminders → Test the call screen |
 | 7 | No analytics / crash reporting, fdroid flavour only | `grep -r posthog\|sentry` keys empty in BuildTimeConfig | — |
 
 ## Where our code lives (keep it this way — it is why merges are small)

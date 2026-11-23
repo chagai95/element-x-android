@@ -15,6 +15,7 @@
     <string name="incoming_ring_kind_bridged">%1$s call</string>
     <string name="incoming_ring_kind_chat">Ringing chat</string>
     <string name="incoming_ring_action_open_link">Open link</string>
+    <string name="incoming_ring_action_open_call">Open call</string>
     <string name="incoming_ring_action_open_app">Open %1$s</string>
     <string name="incoming_ring_action_dismiss">Dismiss</string>
     <string name="incoming_ring_action_open_chat">Open the chat instead</string>
@@ -25,8 +26,8 @@
     <string name="incoming_ring_channel_missed">Missed website visitors and calls</string>
     <string name="incoming_ring_channel_missed_description">What is left on screen when a "ring like a call" was not answered.</string>
     <string name="incoming_ring_settings_title">Calls and website visitors</string>
-    <string name="incoming_ring_setting_bridged">Ring for WhatsApp and other bridged calls</string>
-    <string name="incoming_ring_setting_bridged_subtitle">"Incoming call. Use the WhatsApp app to answer" shows a call screen with Open WhatsApp and Dismiss, ringing with your ringtone.</string>
+    <string name="incoming_ring_setting_bridged">Ring for WhatsApp, Telegram, Signal and other bridged calls</string>
+    <string name="incoming_ring_setting_bridged_subtitle">A call from WhatsApp, Telegram, Signal, Messenger, Instagram, LinkedIn or Teams shows a call screen with Open (the app) and Dismiss, ringing with your ringtone.</string>
     <string name="incoming_ring_setting_test">Test the call screen</string>
     <string name="incoming_ring_setting_test_subtitle">Rings like a website visitor would. To make a chat ring: open the chat → Notifications → Ring like a call.</string>
     <string name="incoming_ring_early_subtitle">New message — loading…</string>

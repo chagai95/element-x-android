@@ -20,6 +20,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.getSystemService
+import io.element.android.appconfig.ChagaiCallLinks
 import io.element.android.appconfig.ChagaiConfig
 import io.element.android.features.callreminders.api.ringmode.RoomRingModes
 import io.element.android.features.callreminders.impl.R
@@ -104,6 +105,51 @@ object IncomingRinger {
     /** The ring now going for [eventId] (early or not), if any. */
     fun current(eventId: String): IncomingRing? = (state.value as? State.Ringing)?.ring?.takeIf { it.id == eventId }
 
+    // -------------------------------------------------------------------------------------------
+    // follow-ups: a second message in a chat that is already ringing (see IncomingRingDecider.absorb)
+    // -------------------------------------------------------------------------------------------
+
+    /** Event ids folded into the ring that is going (follow-up id → ring id). Cleared when it ends. */
+    private val absorbed = mutableMapOf<String, String>()
+
+    /** When he last answered or dismissed a ring, per chat (see IncomingRingDecider.isQuietAfterHandled). */
+    private val handledAt = mutableMapOf<String, Long>()
+
+    @Synchronized
+    private fun absorbedInto(eventId: String): IncomingRing? {
+        val ringId = absorbed[eventId] ?: return null
+        return current(ringId)
+    }
+
+    /** Is [eventId] a follow-up folded into the ring that is going? */
+    @Synchronized
+    fun isFollowUp(eventId: String): Boolean = absorbedInto(eventId) != null
+
+    /** The fetched message of a follow-up: add its text/link to the ring (never removes one). */
+    fun applyFollowUp(context: Context, eventId: String, decided: IncomingRing?) {
+        val ring = synchronized(this) { absorbedInto(eventId) } ?: return
+        if (decided == null) return // not a ringing message after all: the ring carries on as it was
+        update(context, IncomingRingDecider.absorb(ring, decided), "follow-up-refined")
+    }
+
+    @Synchronized
+    private fun noteHandled(ring: IncomingRing) {
+        handledAt[ring.roomId] = System.currentTimeMillis()
+    }
+
+    @Synchronized
+    private fun handledAtFor(roomId: String): Long? = handledAt[roomId]
+
+    /** Replace the ring that is going with [ring] (same id) and refresh its notification. */
+    private fun update(context: Context, ring: IncomingRing, step: String) {
+        if (current(ring.id) == null) return
+        _state.value = State.Ringing(ring)
+        trace(step, ring)
+        runCatching {
+            NotificationManagerCompat.from(context).notify(RING_NOTIFICATION_ID, buildRingNotification(context, ring))
+        }.onFailure { Timber.tag(TAG).d(it, "Could not update the ring notification") }
+    }
+
     /** The early ring now going for [eventId], if any. */
     fun earlyRingFor(eventId: String): IncomingRing? =
         (state.value as? State.Ringing)?.ring?.takeIf { it.id == eventId && it.early }
@@ -112,13 +158,9 @@ object IncomingRinger {
     fun applyRefinement(context: Context, early: IncomingRing, refinement: IncomingRingDecider.Refinement) {
         when (refinement) {
             is IncomingRingDecider.Refinement.Update -> {
-                val ring = refinement.ring
-                if (earlyRingFor(early.id) == null) return
-                _state.value = State.Ringing(ring)
-                trace("refined", ring)
-                runCatching {
-                    NotificationManagerCompat.from(context).notify(RING_NOTIFICATION_ID, buildRingNotification(context, ring))
-                }.onFailure { Timber.tag(TAG).d(it, "Could not update the ring notification") }
+                val going = earlyRingFor(early.id) ?: return
+                // A follow-up may already have added a link: keep it (absorb never removes one).
+                update(context, IncomingRingDecider.absorb(going, refinement.ring).copy(early = false), "refined")
             }
             IncomingRingDecider.Refinement.Stop -> {
                 trace("early-stopped", early, "why=not-a-ringing-message")
@@ -129,6 +171,8 @@ object IncomingRinger {
 
     /** The pushed event turned out not to be a message at all: an early ring for it stops. */
     fun cancelEarly(context: Context, eventId: String) {
+        // A follow-up that turned out not to be a message: the ring it was folded into carries on.
+        if (synchronized(this) { absorbed.remove(eventId) } != null) return
         val early = earlyRingFor(eventId) ?: return
         trace("early-stopped", early, "why=resolved-to-no-message")
         stop(context)
@@ -144,6 +188,25 @@ object IncomingRinger {
             Timber.tag(TAG).d("Already rang for %s", ring.id)
             return
         }
+        // The same chat is already ringing: fold this message into that ring instead of starting a
+        // second one (which replaced the notification with a link-less placeholder: the vanishing
+        // "Open link", chagai.23 and older).
+        val going = (state.value as? State.Ringing)?.ring
+        if (going != null && going.roomId == ring.roomId && going.sessionId == ring.sessionId) {
+            synchronized(this) { absorbed[ring.id] = going.id }
+            trace("absorbed", ring, "into=${going.id}")
+            update(context, IncomingRingDecider.absorb(going, ring), "absorbed-updated")
+            return
+        }
+        // He has just answered or dismissed a call in this chat: its follow-up does not ring again,
+        // and is marked read with the rest (see IncomingRingDecider.isQuietAfterHandled).
+        if (ring.kind != IncomingRing.Kind.BridgedCall &&
+            IncomingRingDecider.isQuietAfterHandled(handledAtFor(ring.roomId), System.currentTimeMillis())) {
+            trace("skipped", ring, "why=just-handled")
+            MarkChatRead.send(context, ring)
+            return
+        }
+        synchronized(this) { absorbed.clear() }
         _state.value = State.Ringing(ring)
         trace("decided", ring)
         if (AlarmRingService.ringIncoming(context, ring)) {
@@ -161,7 +224,16 @@ object IncomingRinger {
 
     /** Called from the exact-alarm trampoline, where a foreground-service start is allowed. */
     fun startFromAlarm(context: Context, alarmRing: IncomingRing) {
-        if ((state.value as? State.Ringing)?.ring?.id != alarmRing.id) {
+        val going = (state.value as? State.Ringing)?.ring
+        if (going != null && going.id != alarmRing.id && going.roomId == alarmRing.roomId) {
+            // The ring this alarm was armed for has had a follow-up folded into it, or was
+            // replaced: ring with what is going now, never overwrite it with the older one.
+            val started = AlarmRingService.ringIncoming(context, going)
+            trace(if (started) "service-started-from-alarm" else "fallback-notification", going)
+            if (!started) showFallback(context, going)
+            return
+        }
+        if (going?.id != alarmRing.id) {
             // Dismissed in the 150 ms between arming and firing, or a stale alarm: do nothing.
             if (state.value is State.Ended) return
             _state.value = State.Ringing(alarmRing)
@@ -175,8 +247,28 @@ object IncomingRinger {
 
     /** The user's Dismiss (call screen button or the notification's): stop, and mark the chat read. */
     fun dismiss(context: Context, ring: IncomingRing? = (state.value as? State.Ringing)?.ring) {
-        stop(context)
+        stopIfCurrent(context, ring)
+        ring?.let(::noteHandled)
         MarkChatRead.send(context, ring)
+    }
+
+    /**
+     * "Dismiss" on the *Missed* notification: take that notification away and mark the chat read
+     * — the same as Dismiss on the ring. (Swiping it away does neither: the chat stays unread, so
+     * he still sees that someone called.)
+     */
+    fun dismissMissed(context: Context, ring: IncomingRing) {
+        NotificationManagerCompat.from(context).cancel(missedNotificationId(ring))
+        MarkChatRead.send(context, ring)
+    }
+
+    /**
+     * Stop only when [ring] is the one going (or nothing else is): an action on an *old*
+     * notification (a "Missed" one) must never take down a different call that is ringing now.
+     */
+    private fun stopIfCurrent(context: Context, ring: IncomingRing?) {
+        val going = (state.value as? State.Ringing)?.ring
+        if (ring == null || going == null || going.id == ring.id) stop(context)
     }
 
     /** Stop ringing and take the call screen and its notification down. */
@@ -184,6 +276,7 @@ object IncomingRinger {
         val ringing = (state.value as? State.Ringing)?.ring
         AlarmRingService.stopIncoming(context)
         NotificationManagerCompat.from(context).cancel(RING_NOTIFICATION_ID)
+        synchronized(this) { absorbed.clear() }
         _state.value = ringing?.let { State.Ended(it.id) } ?: State.Idle
     }
 
@@ -191,6 +284,7 @@ object IncomingRinger {
     fun onTimedOut(context: Context, ring: IncomingRing) {
         NotificationManagerCompat.from(context).cancel(RING_NOTIFICATION_ID)
         showMissed(context, ring)
+        synchronized(this) { absorbed.clear() }
         _state.value = State.Ended(ring.id)
     }
 
@@ -230,7 +324,9 @@ object IncomingRinger {
      * asked to go away first, so the browser does not open behind it, invisible.
      */
     fun performPrimary(activity: Activity, ring: IncomingRing, onDone: () -> Unit) {
-        stop(activity)
+        stopIfCurrent(activity, ring)
+        NotificationManagerCompat.from(activity).cancel(missedNotificationId(ring))
+        noteHandled(ring)
         // Fork: opening the link also marks the chat read (a fire-and-forget broadcast, so the
         // link opens just as fast).
         MarkChatRead.send(activity, ring)
@@ -247,7 +343,13 @@ object IncomingRinger {
             return
         }
         val go = {
-            runCatching { activity.startActivity(launch) }.onFailure { Timber.tag(TAG).w(it, "Nothing could open %s", launch) }
+            runCatching { activity.startActivity(launch) }
+                .recoverCatching {
+                    // The deep link / Jitsi app refused after all: the app itself, or the browser.
+                    fallbackIntent(activity, ring)?.let(activity::startActivity) ?: throw it
+                }
+                .onSuccess { Timber.tag(TAG).i("Open: %s %s", launch.`package` ?: "browser", launch.data?.scheme ?: "launch") }
+                .onFailure { Timber.tag(TAG).w(it, "Nothing could open %s", launch) }
             onDone()
         }
         val keyguard = activity.getSystemService<KeyguardManager>()
@@ -265,10 +367,20 @@ object IncomingRinger {
         }
     }
 
+    /**
+     * What "Open …" starts:
+     * * a link: a Jitsi call in his Jitsi app → the stock Jitsi app → the browser
+     *   ([ChagaiCallLinks.openIntent]); a WhatsApp link in the chosen WhatsApp; anything else in
+     *   the browser;
+     * * a bridged call: the caller's chat in the bridge's app when the puppet id gives one
+     *   ([IncomingRing.appLink]), otherwise the app itself (first installed of
+     *   [Bridge.packagesInOrder]).
+     */
     fun primaryIntent(context: Context, ring: IncomingRing): Intent? {
         val business = RoomRingModes.get(context).whatsAppBusiness
         val installed = { pkg: String -> context.packageManager.getLaunchIntentForPackage(pkg) }
         ring.linkUrl?.let { url ->
+            if (ChagaiCallLinks.isJitsiLink(url)) return ChagaiCallLinks.openIntent(context, url)
             return Intent(Intent.ACTION_VIEW, Uri.parse(url))
                 .addCategory(Intent.CATEGORY_BROWSABLE)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -280,7 +392,22 @@ object IncomingRinger {
                 }
         }
         val bridge = ring.bridge ?: return null
-        return bridge.packagesInOrder(business).firstNotNullOfOrNull(installed)
+        val pkg = bridge.packagesInOrder(business).firstOrNull { installed(it) != null } ?: return null
+        ring.appLink?.let { link ->
+            val chat = Intent(Intent.ACTION_VIEW, Uri.parse(link)).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (chat.resolveActivity(context.packageManager) != null) return chat
+        }
+        return installed(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
+    /** When [primaryIntent] could not start: the bridged app plain, or the link in the browser. */
+    private fun fallbackIntent(context: Context, ring: IncomingRing): Intent? {
+        ring.linkUrl?.let { url ->
+            return Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val bridge = ring.bridge ?: return null
+        val business = RoomRingModes.get(context).whatsAppBusiness
+        return bridge.packagesInOrder(business).firstNotNullOfOrNull { context.packageManager.getLaunchIntentForPackage(it) }
             ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
@@ -305,6 +432,9 @@ object IncomingRinger {
     }
 
     fun primaryLabel(context: Context, ring: IncomingRing): String? = when {
+        // The website's call link (and any Jitsi link) is a call: "Open call" (was "Open link").
+        ring.linkUrl != null && (ring.kind == IncomingRing.Kind.WebsiteVisitor || ChagaiCallLinks.isJitsiLink(ring.linkUrl)) ->
+            context.getString(R.string.incoming_ring_action_open_call)
         ring.linkUrl != null -> context.getString(R.string.incoming_ring_action_open_link)
         ring.bridge != null -> context.getString(R.string.incoming_ring_action_open_app, ring.bridge.displayName)
         else -> null
@@ -373,10 +503,14 @@ object IncomingRinger {
         }.onFailure { Timber.tag(TAG).e(it, "Could not post the ring notification") }
     }
 
-    /** What is left after an unanswered ring: quiet, tappable, and still carrying the link. */
+    /**
+     * What is left after an unanswered ring: quiet, and with the same two choices as the ring —
+     * "Open …" (opens the call / app **and marks the chat read**, through the call screen activity
+     * without showing it) and "Dismiss" (marks the chat read). Tapping the body opens the chat
+     * (read by being looked at); swiping it away leaves the chat unread on purpose.
+     */
     fun showMissed(context: Context, ring: IncomingRing) {
         ensureMissedChannel(context)
-        val primary = primaryIntent(context, ring)
         val builder = NotificationCompat.Builder(context, CHANNEL_MISSED)
             .setSmallIcon(DesignR.drawable.ic_notification)
             .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
@@ -386,22 +520,23 @@ object IncomingRinger {
             .setShowWhen(true)
             .setAutoCancel(true)
             .setColor(BRAND_GREEN)
-        if (primary != null) {
+            .setContentIntent(openChatIntent(context, ring))
+        primaryLabel(context, ring)?.let { label ->
             val open = PendingIntent.getActivity(
                 context,
                 ring.id.hashCode() + 2,
-                primary,
+                IncomingRingActivity.intent(context, ring, performPrimary = true, withoutScreen = true),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-            builder.setContentIntent(open)
-            primaryLabel(context, ring)?.let { builder.addAction(0, it, open) }
-        } else {
-            builder.setContentIntent(openChatIntent(context, ring))
+            builder.addAction(0, label, open)
         }
+        builder.addAction(0, context.getString(R.string.incoming_ring_action_dismiss), IncomingRingReceiver.dismissMissedIntent(context, ring))
         runCatching {
-            NotificationManagerCompat.from(context).notify(MISSED_NOTIFICATION_ID_BASE + (ring.id.hashCode() and 0xFF), builder.build())
+            NotificationManagerCompat.from(context).notify(missedNotificationId(ring), builder.build())
         }.onFailure { Timber.tag(TAG).d(it, "Could not post the missed-ring notification") }
     }
+
+    fun missedNotificationId(ring: IncomingRing) = MISSED_NOTIFICATION_ID_BASE + (ring.id.hashCode() and 0xFF)
 
     fun openChatIntent(context: Context, ring: IncomingRing): PendingIntent = PendingIntent.getActivity(
         context,

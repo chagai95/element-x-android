@@ -11,13 +11,16 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import io.element.android.appconfig.ChagaiCallLinks
 import androidx.core.net.toUri
 import io.element.android.libraries.push.impl.notifications.NotificationBroadcastReceiver
 import timber.log.Timber
 
 /**
- * Fork (Matrix Chat): the callbot notification's **Open link** button. Invisible (translucent, no
- * history): opens the link at once, then hands "mark this chat read" to the upstream
+ * Fork (Matrix Chat): the callbot notification's **Open call** button (was "Open link" until
+ * chagai.24). Invisible (translucent, no history): opens the call at once — in his Jitsi app
+ * (`org.jitsi.meet.chagai`), else the stock Jitsi app, else the browser, see
+ * [ChagaiCallLinks.openIntent] — then hands "mark this chat read" to the upstream
  * `NotificationBroadcastReceiver` (MARK_ROOM_READ — the notification's own "Mark as read":
  * read receipt per the public/private setting, notification cleared), and closes.
  *
@@ -29,7 +32,10 @@ class OpenLinkActivity : Activity() {
         super.onCreate(savedInstanceState)
         val url = intent?.getStringExtra(EXTRA_URL)
         if (url != null) {
-            runCatching { startActivity(viewIntent(url)) }
+            val open = ChagaiCallLinks.openIntent(this, url)
+            runCatching { startActivity(open) }
+                .recoverCatching { if (open.`package` != null) startActivity(viewIntent(url)) else throw it }
+                .onSuccess { Timber.tag("IncomingRing").i("Open call: %s", open.`package` ?: "browser") }
                 .onFailure { Timber.w(it, "Nothing could open the link") }
         }
         markRoomReadIntent(packageName, intent?.getStringExtra(EXTRA_SESSION_ID), intent?.getStringExtra(EXTRA_ROOM_ID))

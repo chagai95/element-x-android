@@ -43,9 +43,11 @@ class IncomingRingActivity : AppCompatActivity() {
             return
         }
         ring = opened
-        // From the notification's "Open link" button: do it straight away.
+        // From the notification's "Open call" / "Open <App>" button: do it straight away.
         if (intent?.getBooleanExtra(EXTRA_PERFORM_PRIMARY, false) == true) {
             IncomingRinger.performPrimary(this, opened) { finish() }
+            // From the "Missed" notification: the ring is over, there is no call screen to show.
+            if (intent?.getBooleanExtra(EXTRA_WITHOUT_SCREEN, false) == true) return
         }
 
         setContent {
@@ -111,12 +113,19 @@ class IncomingRingActivity : AppCompatActivity() {
 
     companion object {
         private const val EXTRA_PERFORM_PRIMARY = "perform_primary"
+        private const val EXTRA_WITHOUT_SCREEN = "without_screen"
 
-        fun intent(context: Context, ring: IncomingRing, performPrimary: Boolean = false): Intent =
+        fun intent(context: Context, ring: IncomingRing, performPrimary: Boolean = false, withoutScreen: Boolean = false): Intent =
             ring.writeTo(Intent(context, IncomingRingActivity::class.java)).apply {
                 if (performPrimary) putExtra(EXTRA_PERFORM_PRIMARY, true)
+                if (withoutScreen) putExtra(EXTRA_WITHOUT_SCREEN, true)
                 // Distinct per ring and per action, so the PendingIntents never overwrite each other.
-                data = Uri.parse("matrixchat://incoming-ring/${Uri.encode(ring.id)}/${if (performPrimary) "open" else "show"}")
+                val what = when {
+                    withoutScreen -> "open-missed"
+                    performPrimary -> "open"
+                    else -> "show"
+                }
+                data = Uri.parse("matrixchat://incoming-ring/${Uri.encode(ring.id)}/$what")
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
             }
     }

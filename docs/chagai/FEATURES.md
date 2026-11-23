@@ -84,15 +84,20 @@ records what it had and what came across; `NOTES.md` is the design. Implemented 
 
 ## 6. Website visitors and bridged calls ring like a phone call
 
-The website's "call me" ping (from the callbot) gets an **Open link** button on its notification
-that opens the actual call link. Any chat can be set, in its **Notifications** settings, to
+The website's "call me" ping (from the callbot) gets an **Open call** button on its notification
+that opens the call in his Jitsi app (his own build first, then the stock Jitsi app, then the
+browser). Any chat can be set, in its **Notifications** settings, to
 **Ring like a call** (in the callbot's chat the section is called "Website visitors"): a new
 message then brings up a full-screen incoming-call screen, over the lock screen — swipe or tap
-**Open link**, or **Dismiss** — that stops by itself after 40 seconds and leaves a "Missed"
-notification. **Open link** and **Dismiss** (on the screen and on the notifications) also mark the chat
-read, like "Mark as read" — for a WhatsApp chat that means read on WhatsApp too. A bridge's "Incoming call. Use the WhatsApp app to answer." uses the same screen with
-**Open WhatsApp** (Signal, Telegram, Messenger, Instagram likewise), ringing with the phone's
-ringtone; switch in Call reminders → Settings. Implemented in `features/callreminders/impl/incoming`.
+**Open call**, or **Dismiss** — that stops by itself after 40 seconds and leaves a "Missed"
+notification (with the same two buttons). A second message in the same chat while it rings is
+folded into that ring, so the buttons never change under his finger. **Open …** and **Dismiss**
+(on the screen and on every call notification) also mark the chat read, like "Mark as read" —
+for a WhatsApp chat that means read on WhatsApp too; doing nothing leaves it unread. Every
+bridge's call notice uses the same screen with **Open <App>** — WhatsApp, Signal, Telegram,
+Messenger, Instagram, LinkedIn, Teams — opening the caller's chat where possible, ringing with
+the phone's ringtone; switch in Call reminders → Settings. Implemented in
+`features/callreminders/impl/incoming`.
 
 ## 7. Quiet message notifications, and logs that reach the server by themselves (chagai.18)
 
