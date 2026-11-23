@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.24 — 2026-11-23
+
+- Open call: the website's call now opens in your Jitsi app, and the button no longer disappears after a few seconds. Calls from Telegram, Signal, Messenger, Instagram, LinkedIn and Teams ring like WhatsApp calls, with Open <app> and Dismiss. Open and Dismiss mark the chat read everywhere, also on the Missed notification.
+
 ## 26.09.4-chagai.23 — 2026-11-23
 
 - 'Open link' and 'Dismiss' (call screen and notifications) now also mark the chat as read.
