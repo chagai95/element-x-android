@@ -67,7 +67,7 @@ class IncomingRingActivity : AppCompatActivity() {
                     primaryLabel = IncomingRinger.primaryLabel(this, shown),
                     onPrimary = { IncomingRinger.performPrimary(this, shown) { finish() } },
                     onDismiss = {
-                        IncomingRinger.stop(this)
+                        IncomingRinger.dismiss(this, shown)
                         finish()
                     },
                     onOpenChat = {

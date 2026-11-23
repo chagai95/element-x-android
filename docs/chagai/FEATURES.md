@@ -89,7 +89,8 @@ that opens the actual call link. Any chat can be set, in its **Notifications** s
 **Ring like a call** (in the callbot's chat the section is called "Website visitors"): a new
 message then brings up a full-screen incoming-call screen, over the lock screen — swipe or tap
 **Open link**, or **Dismiss** — that stops by itself after 40 seconds and leaves a "Missed"
-notification. A bridge's "Incoming call. Use the WhatsApp app to answer." uses the same screen with
+notification. **Open link** and **Dismiss** (on the screen and on the notifications) also mark the chat
+read, like "Mark as read" — for a WhatsApp chat that means read on WhatsApp too. A bridge's "Incoming call. Use the WhatsApp app to answer." uses the same screen with
 **Open WhatsApp** (Signal, Telegram, Messenger, Instagram likewise), ringing with the phone's
 ringtone; switch in Call reminders → Settings. Implemented in `features/callreminders/impl/incoming`.
 

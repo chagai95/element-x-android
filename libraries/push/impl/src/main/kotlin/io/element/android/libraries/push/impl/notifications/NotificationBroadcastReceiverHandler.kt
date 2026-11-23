@@ -30,6 +30,7 @@ import io.element.android.services.appnavstate.api.ActiveRoomsHolder
 import io.element.android.services.toolbox.api.strings.StringProvider
 import io.element.android.services.toolbox.api.systemclock.SystemClock
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -51,16 +52,22 @@ class NotificationBroadcastReceiverHandler(
     private val replyMessageExtractor: ReplyMessageExtractor,
     private val activeRoomsHolder: ActiveRoomsHolder,
 ) {
-    fun onReceive(intent: Intent) {
-        val sessionId = intent.getStringExtra(NotificationBroadcastReceiver.KEY_SESSION_ID)?.let(::SessionId) ?: return
+    /**
+     * Fork (Matrix Chat): returns the background work it started (mark as read, reply, join,
+     * reject), so [NotificationBroadcastReceiver] can keep the process alive with `goAsync` until
+     * it is done — the call screen's "Open link"/"Dismiss" send MARK_ROOM_READ here too.
+     */
+    fun onReceive(intent: Intent): Job? {
+        val sessionId = intent.getStringExtra(NotificationBroadcastReceiver.KEY_SESSION_ID)?.let(::SessionId) ?: return null
         val roomId = intent.getStringExtra(NotificationBroadcastReceiver.KEY_ROOM_ID)?.let(::RoomId)
         val threadId = intent.getStringExtra(NotificationBroadcastReceiver.KEY_THREAD_ID)?.let(::ThreadId)
         val eventId = intent.getStringExtra(NotificationBroadcastReceiver.KEY_EVENT_ID)?.let(::EventId)
 
         Timber.tag(loggerTag.value).d("onReceive: ${intent.action} ${intent.data} for: ${roomId?.value}/${eventId?.value}")
+        var job: Job? = null
         when (intent.action) {
             actionIds.smartReply -> if (roomId != null) {
-                handleSmartReply(sessionId, roomId, eventId, threadId, intent)
+                job = handleSmartReply(sessionId, roomId, eventId, threadId, intent)
             }
             actionIds.dismissRoom -> if (roomId != null) {
                 notificationCleaner.clearMessagesForRoom(sessionId, roomId)
@@ -79,17 +86,18 @@ class NotificationBroadcastReceiverHandler(
                 } else {
                     notificationCleaner.clearMessagesForThread(sessionId, roomId, threadId)
                 }
-                handleMarkAsRead(sessionId, roomId, threadId)
+                job = handleMarkAsRead(sessionId, roomId, threadId)
             }
             actionIds.join -> if (roomId != null) {
                 notificationCleaner.clearMembershipNotificationForRoom(sessionId, roomId)
-                handleJoinRoom(sessionId, roomId)
+                job = handleJoinRoom(sessionId, roomId)
             }
             actionIds.reject -> if (roomId != null) {
                 notificationCleaner.clearMembershipNotificationForRoom(sessionId, roomId)
-                handleRejectRoom(sessionId, roomId)
+                job = handleRejectRoom(sessionId, roomId)
             }
         }
+        return job
     }
 
     private fun handleJoinRoom(sessionId: SessionId, roomId: RoomId) = appCoroutineScope.launch {

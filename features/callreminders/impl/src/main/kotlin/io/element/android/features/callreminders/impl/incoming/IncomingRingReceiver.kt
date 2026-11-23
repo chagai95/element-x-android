@@ -26,7 +26,7 @@ import timber.log.Timber
  * * [ACTION_NOT_A_RING] — the pushed event resolved to something that is not an incoming message
  *   (a reaction, a call event, filtered by push rules, failed): stops an early ring for it.
  * * [ACTION_RING_NOW] — the exact-alarm trampoline from [IncomingRinger.start].
- * * [ACTION_DISMISS] — the notification's Dismiss button.
+ * * [ACTION_DISMISS] — the notification's Dismiss button (stops the ring and marks the chat read).
  *
  * Not exported: only this app sends to it. The push module normally calls [onReceive] directly,
  * in-process (`InProcessHandOff`), so no broadcast queue sits between the push and the ring.
@@ -38,7 +38,7 @@ class IncomingRingReceiver : BroadcastReceiver() {
             ACTION_PUSH_RECEIVED -> onPush(context, intent)
             ACTION_NOT_A_RING -> intent.getStringExtra("event_id")?.let { IncomingRinger.cancelEarly(context, it) }
             ACTION_RING_NOW -> IncomingRing.readFrom(intent)?.let { IncomingRinger.startFromAlarm(context, it) }
-            ACTION_DISMISS -> IncomingRinger.stop(context)
+            ACTION_DISMISS -> IncomingRing.readFrom(intent)?.let { IncomingRinger.dismiss(context, it) } ?: IncomingRinger.dismiss(context)
         }
     }
 
@@ -113,7 +113,8 @@ class IncomingRingReceiver : BroadcastReceiver() {
         fun dismissIntent(context: Context, ring: IncomingRing): PendingIntent = PendingIntent.getBroadcast(
             context,
             ring.id.hashCode() + 4,
-            Intent(context, IncomingRingReceiver::class.java).setAction(ACTION_DISMISS),
+            // The ring rides along so Dismiss can mark its chat read even if the state is gone.
+            ring.writeTo(Intent(context, IncomingRingReceiver::class.java).setAction(ACTION_DISMISS)),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }

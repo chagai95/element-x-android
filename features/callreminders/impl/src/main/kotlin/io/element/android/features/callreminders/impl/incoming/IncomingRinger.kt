@@ -173,6 +173,12 @@ object IncomingRinger {
         if (!started) showFallback(context, ring)
     }
 
+    /** The user's Dismiss (call screen button or the notification's): stop, and mark the chat read. */
+    fun dismiss(context: Context, ring: IncomingRing? = (state.value as? State.Ringing)?.ring) {
+        stop(context)
+        MarkChatRead.send(context, ring)
+    }
+
     /** Stop ringing and take the call screen and its notification down. */
     fun stop(context: Context) {
         val ringing = (state.value as? State.Ringing)?.ring
@@ -225,6 +231,9 @@ object IncomingRinger {
      */
     fun performPrimary(activity: Activity, ring: IncomingRing, onDone: () -> Unit) {
         stop(activity)
+        // Fork: opening the link also marks the chat read (a fire-and-forget broadcast, so the
+        // link opens just as fast).
+        MarkChatRead.send(activity, ring)
         val launch = primaryIntent(activity, ring)
         if (launch == null) {
             if (ring.bridge != null) {

@@ -24,6 +24,15 @@
             android:enabled="true"
             android:exported="false" />
 
+        <!-- Fork (Matrix Chat): the callbot notification's "Open link" (opens it + marks the chat read). -->
+        <activity
+            android:name=".notifications.chagai.OpenLinkActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <provider
             android:name=".notifications.NotificationsFileProvider"
             android:authorities="${applicationId}.notifications.fileprovider"

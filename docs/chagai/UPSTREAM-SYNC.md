@@ -48,6 +48,7 @@ listed conflicts by hand), walk the checklist below, then `./release.sh --notes 
 | `features/login/impl/src/main/res/values-*/translations.xml` | branded strings — **conflicted (values-ro) with v26.10.0**; prefer `values/strings_chagai.xml` overrides over editing upstream translation files | — |
 | `app/src/main/AndroidManifest.xml` | intent/scheme | +1/-1 |
 | `libraries/push/impl/.../model/NotifiableMessageEvent.kt`, `DefaultNotifiableEventResolver.kt`, `factories/NotificationCreator.kt` | callbot link (`linkUrl`) + Open link action | +2, +1, +8 |
+| `libraries/push/impl/.../notifications/NotificationBroadcastReceiver{,Handler}.kt` | Open link / Dismiss mark read: handler returns the started `Job?`, receiver `goAsync`s on it (chagai.23) | ~+12, ~+8 |
 | `libraries/push/impl/.../push/DefaultPushHandler.kt` (+ `DefaultPushHandlerTest` factory) | badge push clears read notifications (logic in own `chagai/ReadElsewhere.kt`) | ~+15 |
 | `appnav/.../session/MatrixSessionCache.kt` (+ `MatrixSessionCacheTest`, `RootFlowNodeTest` constructors) | starts the fork's PushSessionObserver (pusher keep-alive, read-elsewhere catch-up), next to the call-reminder/notes observers | +7 |
 | `libraries/pushproviders/unifiedpush/.../VectorUnifiedPushMessagingReceiver.kt` | endpoint on his own ntfy → its own gateway (`chagai/OwnPushServer`) | +2 |

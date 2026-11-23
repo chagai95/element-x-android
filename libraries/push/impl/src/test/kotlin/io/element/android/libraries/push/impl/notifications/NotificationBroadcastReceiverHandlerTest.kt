@@ -9,6 +9,7 @@
 package io.element.android.libraries.push.impl.notifications
 
 import android.content.Intent
+import com.google.common.truth.Truth.assertThat
 import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.core.EventId
 import io.element.android.libraries.matrix.api.core.RoomId
@@ -247,6 +248,29 @@ class NotificationBroadcastReceiverHandlerTest : RobolectricTest() {
             .isCalledOnce()
             .with(value(A_SESSION_ID), value(A_ROOM_ID))
         markAsReadResult.assertions().isCalledOnce().with(value(expectedReceiptType))
+    }
+
+    @Test
+    fun `Fork - the call screen's Open link or Dismiss marks the room read, and the receiver can wait for it`() = runTest {
+        val markAsReadResult = lambdaRecorder<ReceiptType, Result<Unit>> { Result.success(Unit) }
+        val clearMessagesForRoomLambda = lambdaRecorder<SessionId, RoomId, Unit> { _, _ -> }
+        val timeline = FakeTimeline(markAsReadResult = markAsReadResult)
+        val sut = createNotificationBroadcastReceiverHandler(
+            sessionPreferencesStore = FakeSessionPreferencesStoreFactory(
+                getLambda = lambdaRecorder { _, _ -> InMemorySessionPreferencesStore(isSendPublicReadReceiptsEnabled = false) },
+            ),
+            joinedRoom = FakeJoinedRoom(baseRoom = FakeBaseRoom(), liveTimeline = timeline, createTimelineResult = { Result.success(timeline) }),
+            notificationCleaner = FakeNotificationCleaner(clearMessagesForRoomLambda = clearMessagesForRoomLambda),
+        )
+        // The exact broadcast OpenLinkActivity / callreminders' MarkChatRead send (application id "" in aBuildMeta).
+        val intent = io.element.android.libraries.push.impl.notifications.chagai.OpenLinkActivity
+            .markRoomReadIntent("", A_SESSION_ID.value, A_ROOM_ID.value)!!
+        val job = sut.onReceive(intent)
+        assertThat(job).isNotNull()
+        advanceUntilIdle()
+        assertThat(job!!.isCompleted).isTrue()
+        clearMessagesForRoomLambda.assertions().isCalledOnce().with(value(A_SESSION_ID), value(A_ROOM_ID))
+        markAsReadResult.assertions().isCalledOnce().with(value(ReceiptType.READ_PRIVATE))
     }
 
     @Test
