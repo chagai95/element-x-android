@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.25 — 2026-11-24
+
+- Open link: a notification whose message contains an Instagram reel or post link now has an Open link button that opens it straight in Instagram and marks the chat read.
+
 ## 26.09.4-chagai.24 — 2026-11-23
 
 - Open call: the website's call now opens in your Jitsi app, and the button no longer disappears after a few seconds. Calls from Telegram, Signal, Messenger, Instagram, LinkedIn and Teams ring like WhatsApp calls, with Open <app> and Dismiss. Open and Dismiss mark the chat read everywhere, also on the Missed notification.
