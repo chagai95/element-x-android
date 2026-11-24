@@ -32,10 +32,11 @@ class OpenLinkActivity : Activity() {
         super.onCreate(savedInstanceState)
         val url = intent?.getStringExtra(EXTRA_URL)
         if (url != null) {
-            val open = ChagaiCallLinks.openIntent(this, url)
+            // plain = an ordinary VIEW (Instagram app if installed, else browser); else the Jitsi-app route.
+            val open = if (intent.getBooleanExtra(EXTRA_PLAIN, false)) viewIntent(url) else ChagaiCallLinks.openIntent(this, url)
             runCatching { startActivity(open) }
                 .recoverCatching { if (open.`package` != null) startActivity(viewIntent(url)) else throw it }
-                .onSuccess { Timber.tag("IncomingRing").i("Open call: %s", open.`package` ?: "browser") }
+                .onSuccess { Timber.tag("IncomingRing").i("Open link: %s", open.`package` ?: "default app") }
                 .onFailure { Timber.w(it, "Nothing could open the link") }
         }
         markRoomReadIntent(packageName, intent?.getStringExtra(EXTRA_SESSION_ID), intent?.getStringExtra(EXTRA_ROOM_ID))
@@ -47,10 +48,12 @@ class OpenLinkActivity : Activity() {
         private const val EXTRA_URL = "url"
         private const val EXTRA_SESSION_ID = "session_id"
         private const val EXTRA_ROOM_ID = "room_id"
+        private const val EXTRA_PLAIN = "plain_view"
 
-        fun intent(context: Context, url: String, sessionId: String, roomId: String, eventId: String): Intent =
+        fun intent(context: Context, url: String, sessionId: String, roomId: String, eventId: String, plainView: Boolean = false): Intent =
             Intent(context, OpenLinkActivity::class.java)
                 .putExtra(EXTRA_URL, url)
+                .putExtra(EXTRA_PLAIN, plainView)
                 .putExtra(EXTRA_SESSION_ID, sessionId)
                 .putExtra(EXTRA_ROOM_ID, roomId)
                 // Distinct per message, so two notifications' PendingIntents never overwrite each other.

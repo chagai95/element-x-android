@@ -7,4 +7,5 @@
 <!-- Fork-only strings, kept out of localazy.xml so a translation import never collides. -->
 <resources>
     <string name="chagai_notification_action_open_link">Open call</string>
+    <string name="chagai_notification_action_open_reel_link">Open link</string>
 </resources>

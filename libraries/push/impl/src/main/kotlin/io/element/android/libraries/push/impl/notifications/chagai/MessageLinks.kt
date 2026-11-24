@@ -46,5 +46,10 @@ internal fun NotifiableMessageEvent.withLinkFrom(content: NotificationContent.Me
         is NoticeMessageType -> MessageLinks.firstLink(type.formatted?.body, type.body)
         else -> null
     }
-    return if (link == null) this else copy(linkUrl = link)
+    val instagram = when (val type = content.messageType) {
+        is TextMessageType -> InstagramLinks.first(type.formatted?.body, type.body)
+        is NoticeMessageType -> InstagramLinks.first(type.formatted?.body, type.body)
+        else -> null
+    }
+    return if (link == null && instagram == null) this else copy(linkUrl = link ?: linkUrl, instagramUrl = instagram)
 }

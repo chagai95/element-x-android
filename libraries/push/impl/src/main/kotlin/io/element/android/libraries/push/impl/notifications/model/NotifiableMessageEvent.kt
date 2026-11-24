@@ -46,6 +46,8 @@ data class NotifiableMessageEvent(
     val hasMentionOrReply: Boolean = false,
     // Fork (Matrix Chat): the message's first web link, which the plain-text body loses.
     val linkUrl: String? = null,
+    // Fork (Matrix Chat): the first Instagram post/reel link in the message, for the "Open link" button.
+    val instagramUrl: String? = null,
 ) : NotifiableEvent {
     override val description: String = body ?: ""
 

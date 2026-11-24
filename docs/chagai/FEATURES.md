@@ -99,6 +99,11 @@ Messenger, Instagram, LinkedIn, Teams — opening the caller's chat where possib
 the phone's ringtone; switch in Call reminders → Settings. Implemented in
 `features/callreminders/impl/incoming`.
 
+**Instagram links:** a notification whose message contains an Instagram reel/post/story link
+(also a link forwarded into any other chat) gets an **Open link** button next to Mark as read and
+Quick reply. It opens the link in the Instagram app (or the browser), marks the chat read and
+clears the notification. No preview is loaded.
+
 ## 7. Quiet message notifications, and logs that reach the server by themselves (chagai.18)
 
 Message notifications (chats, groups, mentions) **no longer vibrate**; they still make their sound

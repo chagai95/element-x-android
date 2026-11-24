@@ -24,7 +24,7 @@ listed conflicts by hand), walk the checklist below, then `./release.sh --notes 
 | 5 | Notes in a Matrix "📝 Notes" room + version history | `:features:notes:impl:testDebugUnitTest` | create/edit/restore a note; it appears in the room from another client |
 | 6 | Push sets itself up (pusher before verification, reachable gateway) | `:libraries:push:impl:testDebugUnitTest` | Settings → Notifications shows UnifiedPush distributor; a message wakes the phone (PUSH.md) |
 | 8 | Matrix Chat notification icon ("[m]", not Element's) | `app/src/main/res/drawable/ic_notification.xml` exists and wins the merge | a notification shows the [m] |
-| 9 | Callbot "Open call" action (Jitsi app) + per-chat "Ring like a call" + incoming-call screen (bridged calls of every app → Open <App>; follow-ups folded into the ring) | `:features:callreminders:impl:testDebugUnitTest` (IncomingRingDeciderTest, BridgedCallsTest, FollowUpRingTest), `:libraries:push:impl:testDebugUnitTest` (MessageLinksTest) | Settings → Call reminders → Test the call screen |
+| 9 | Callbot "Open call" action (Jitsi app) + per-chat "Ring like a call" + incoming-call screen (bridged calls of every app → Open <App>; follow-ups folded into the ring) | `:features:callreminders:impl:testDebugUnitTest` (IncomingRingDeciderTest, BridgedCallsTest, FollowUpRingTest), `:libraries:push:impl:testDebugUnitTest` (MessageLinksTest, InstagramLinksTest, OpenLinkActionFactoryTest) | Settings → Call reminders → Test the call screen |
 | 7 | No analytics / crash reporting, fdroid flavour only | `grep -r posthog\|sentry` keys empty in BuildTimeConfig | — |
 
 ## Where our code lives (keep it this way — it is why merges are small)
@@ -47,7 +47,7 @@ listed conflicts by hand), walk the checklist below, then `./release.sh --notes 
 | `features/preferences/.../ElementLegal.kt`, `NotificationSettingsState.kt` | About link, push status | small |
 | `features/login/impl/src/main/res/values-*/translations.xml` | branded strings — **conflicted (values-ro) with v26.10.0**; prefer `values/strings_chagai.xml` overrides over editing upstream translation files | — |
 | `app/src/main/AndroidManifest.xml` | intent/scheme | +1/-1 |
-| `libraries/push/impl/.../model/NotifiableMessageEvent.kt`, `DefaultNotifiableEventResolver.kt`, `factories/NotificationCreator.kt` | callbot link (`linkUrl`) + Open link action | +2, +1, +8 |
+| `libraries/push/impl/.../model/NotifiableMessageEvent.kt`, `DefaultNotifiableEventResolver.kt`, `factories/NotificationCreator.kt` | callbot link (`linkUrl`) + Instagram link (`instagramUrl`, chagai.25) + Open link action | +2, +1, +8 |
 | `libraries/push/impl/.../notifications/NotificationBroadcastReceiver{,Handler}.kt` | Open link / Dismiss mark read: handler returns the started `Job?`, receiver `goAsync`s on it (chagai.23) | ~+12, ~+8 |
 | `libraries/push/impl/.../push/DefaultPushHandler.kt` (+ `DefaultPushHandlerTest` factory) | badge push clears read notifications (logic in own `chagai/ReadElsewhere.kt`) | ~+15 |
 | `appnav/.../session/MatrixSessionCache.kt` (+ `MatrixSessionCacheTest`, `RootFlowNodeTest` constructors) | starts the fork's PushSessionObserver (pusher keep-alive, read-elsewhere catch-up), next to the call-reminder/notes observers | +7 |
