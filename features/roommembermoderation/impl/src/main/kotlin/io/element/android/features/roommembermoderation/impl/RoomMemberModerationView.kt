@@ -37,6 +37,8 @@ import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.roommembermoderation.api.ModerationAction
 import io.element.android.features.roommembermoderation.api.ModerationActionState
+import io.element.android.features.roommembermoderation.impl.chagai.OpenChatRow
+import io.element.android.features.roommembermoderation.impl.chagai.OpenChatState
 import io.element.android.libraries.architecture.AsyncAction
 import io.element.android.libraries.designsystem.components.async.AsyncIndicator
 import io.element.android.libraries.designsystem.components.async.AsyncIndicatorHost
@@ -75,6 +77,7 @@ fun RoomMemberModerationView(
             RoomMemberActionsBottomSheet(
                 user = selectedUser,
                 actions = state.actions,
+                openChat = state.openChat,
                 onSelectAction = onSelectAction,
                 onAvatarClick = onAvatarClick,
                 onDismiss = { state.eventSink(InternalRoomMemberModerationEvent.Reset) },
@@ -217,6 +220,7 @@ private fun RoomMemberAsyncActions(
 private fun RoomMemberActionsBottomSheet(
     user: MatrixUser,
     actions: ImmutableList<ModerationActionState>,
+    openChat: OpenChatState,
     onSelectAction: (ModerationAction, MatrixUser) -> Unit,
     onAvatarClick: (MatrixUser) -> Unit,
     onDismiss: () -> Unit,
@@ -311,7 +315,20 @@ private fun RoomMemberActionsBottomSheet(
                             },
                             enabled = actionState.isEnabled
                         )
+                        // Fork (Matrix Chat): straight to the chat that already exists with this person.
+                        OpenChatRow(
+                            state = openChat,
+                            onOpen = { roomId ->
+                                coroutineScope.launch {
+                                    bottomSheetState.hide()
+                                    // Close first: this screen is left behind and must not show the sheet again on the way back.
+                                    onDismiss()
+                                    onSelectAction(ModerationAction.OpenChat(roomId), user)
+                                }
+                            },
+                        )
                     }
+                    is ModerationAction.OpenChat -> Unit
                     is ModerationAction.KickUser -> {
                         ListItem(
                             content = { Text(stringResource(R.string.screen_bottom_sheet_manage_room_member_remove)) },

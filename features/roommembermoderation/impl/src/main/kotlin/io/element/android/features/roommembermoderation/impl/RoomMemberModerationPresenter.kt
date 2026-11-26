@@ -29,6 +29,8 @@ import io.element.android.libraries.architecture.Presenter
 import io.element.android.libraries.architecture.runUpdatingState
 import io.element.android.libraries.core.coroutine.CoroutineDispatchers
 import io.element.android.libraries.core.coroutine.mapState
+import io.element.android.features.roommembermoderation.impl.chagai.OpenChatLookup
+import io.element.android.libraries.matrix.api.chagai.ExistingChatFinder
 import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.room.JoinedRoom
 import io.element.android.libraries.matrix.api.room.RoomMember
@@ -53,6 +55,7 @@ class RoomMemberModerationPresenter(
     private val room: JoinedRoom,
     private val dispatchers: CoroutineDispatchers,
     private val analyticsService: AnalyticsService,
+    private val existingChatFinder: ExistingChatFinder,
 ) : Presenter<RoomMemberModerationState> {
     @Composable
     override fun present(): RoomMemberModerationState {
@@ -76,11 +79,13 @@ class RoomMemberModerationPresenter(
             mutableStateOf<MatrixUser?>(null)
         }
         val moderationActions = remember { mutableStateOf<ImmutableList<ModerationActionState>>(persistentListOf()) }
+        val openChat = remember { OpenChatLookup(coroutineScope, room.sessionId, existingChatFinder) }
 
         fun handleEvent(event: RoomMemberModerationEvent) {
             when (event) {
                 is RoomMemberModerationEvent.ShowActionsForUser -> {
                     selectedUser = event.user
+                    openChat.lookFor(event.user.userId)
                     val member = room.membersStateFlow.value.roomMembers()?.firstOrNull {
                         it.userId == event.user.userId
                     }
@@ -95,7 +100,8 @@ class RoomMemberModerationPresenter(
                     moderationActions.value = persistentListOf()
 
                     when (event.action) {
-                        is ModerationAction.DisplayProfile -> Unit
+                        is ModerationAction.DisplayProfile,
+                        is ModerationAction.OpenChat -> Unit
                         is ModerationAction.KickUser -> {
                             selectedUser = event.targetUser
                             kickUserAsyncAction.value = AsyncAction.ConfirmingNoParams
@@ -130,6 +136,7 @@ class RoomMemberModerationPresenter(
                 }
                 is InternalRoomMemberModerationEvent.Reset -> {
                     selectedUser = null
+                    openChat.reset()
                     moderationActions.value = persistentListOf()
                     kickUserAsyncAction.value = AsyncAction.Uninitialized
                     banUserAsyncAction.value = AsyncAction.Uninitialized
@@ -146,6 +153,7 @@ class RoomMemberModerationPresenter(
             banUserAsyncAction = banUserAsyncAction.value,
             unbanUserAsyncAction = unbanUserAsyncAction.value,
             eventSink = ::handleEvent,
+            openChat = openChat.state.value,
         )
     }
 

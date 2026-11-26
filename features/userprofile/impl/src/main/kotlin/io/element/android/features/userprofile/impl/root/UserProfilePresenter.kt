@@ -32,6 +32,8 @@ import io.element.android.libraries.architecture.AsyncData
 import io.element.android.libraries.architecture.Presenter
 import io.element.android.libraries.core.bool.orFalse
 import io.element.android.libraries.matrix.api.MatrixClient
+import io.element.android.libraries.matrix.api.chagai.ExistingChat
+import io.element.android.libraries.matrix.api.chagai.ExistingChatFinder
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.room.powerlevels.canCall
@@ -50,6 +52,7 @@ class UserProfilePresenter(
     private val client: MatrixClient,
     private val startDMAction: StartDMAction,
     private val sessionEnterpriseService: SessionEnterpriseService,
+    private val existingChatFinder: ExistingChatFinder,
 ) : Presenter<UserProfileState> {
     @AssistedFactory
     interface Factory {
@@ -57,9 +60,14 @@ class UserProfilePresenter(
     }
 
     @Composable
-    private fun getDmRoomId(): State<RoomId?> {
+    private fun getDmRoomId(existingChatOnly: MutableState<RoomId?>): State<RoomId?> {
         return produceState(initialValue = null) {
             value = client.findDM(userId).getOrNull()
+            if (value == null && !client.isMe(userId)) {
+                // Fork (Matrix Chat): a bridged private chat the SDK's lookup misses (WhatsApp LID / phone-number ids).
+                existingChatOnly.value = (existingChatFinder.find(userId) as? ExistingChat.Found)?.roomId
+                value = existingChatOnly.value
+            }
         }
     }
 
@@ -90,7 +98,8 @@ class UserProfilePresenter(
         var confirmationDialog by remember { mutableStateOf<ConfirmationDialog?>(null) }
         val startDmActionState: MutableState<AsyncAction<RoomId>> = remember { mutableStateOf(AsyncAction.Uninitialized) }
         val isBlocked: MutableState<AsyncData<Boolean>> = remember { mutableStateOf(AsyncData.Uninitialized) }
-        val dmRoomId by getDmRoomId()
+        val existingChatOnly = remember { mutableStateOf<RoomId?>(null) }
+        val dmRoomId by getDmRoomId(existingChatOnly)
         val canCall by getCanCall(dmRoomId)
         LaunchedEffect(Unit) {
             client.ignoredUsersFlow
@@ -124,7 +133,11 @@ class UserProfilePresenter(
                     isBlocked.value = AsyncData.Success(isBlocked.value.dataOrNull().orFalse())
                 }
                 UserProfileEvent.StartDM -> {
-                    coroutineScope.launch {
+                    // Fork (Matrix Chat): the chat already exists → open it, never offer to create a second one.
+                    val existingChat = existingChatOnly.value
+                    if (existingChat != null && startDmActionState.value !is AsyncAction.Confirming) {
+                        startDmActionState.value = AsyncAction.Success(existingChat)
+                    } else coroutineScope.launch {
                         startDMAction.execute(
                             matrixUser = userProfile ?: MatrixUser(userId),
                             createIfDmDoesNotExist = startDmActionState.value is AsyncAction.Confirming,

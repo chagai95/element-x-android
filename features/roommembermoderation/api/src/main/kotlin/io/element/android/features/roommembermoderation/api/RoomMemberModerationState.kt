@@ -9,6 +9,7 @@
 package io.element.android.features.roommembermoderation.api
 
 import androidx.compose.runtime.Immutable
+import io.element.android.libraries.matrix.api.core.RoomId
 
 /**
  * State of the member moderation flow, which is the action sheet and the confirmation dialogs shown for a room member.
@@ -32,4 +33,7 @@ sealed interface ModerationAction {
     data object KickUser : ModerationAction
     data object BanUser : ModerationAction
     data object UnbanUser : ModerationAction
+
+    /** Fork (Matrix Chat): go to the one-to-one chat that already exists with the member. Never creates one. */
+    data class OpenChat(val roomId: RoomId) : ModerationAction
 }

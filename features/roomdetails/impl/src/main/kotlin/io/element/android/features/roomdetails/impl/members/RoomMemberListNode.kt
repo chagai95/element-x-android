@@ -26,6 +26,7 @@ import io.element.android.features.roommembermoderation.api.RoomMemberModeration
 import io.element.android.libraries.architecture.appyx.launchMolecule
 import io.element.android.libraries.architecture.callback
 import io.element.android.libraries.di.RoomScope
+import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.ui.model.getBestName
 import io.element.android.services.analytics.api.AnalyticsService
@@ -43,6 +44,9 @@ class RoomMemberListNode(
         fun navigateToRoomMemberDetails(roomMemberId: UserId)
         fun navigateToInviteMembers()
         fun navigateToAvatarPreview(username: String, avatarUrl: String)
+
+        // Fork (Matrix Chat)
+        fun navigateToRoom(roomId: RoomId)
     }
 
     private val callback: Callback = callback()
@@ -81,6 +85,8 @@ class RoomMemberListNode(
             onSelectAction = { action, target ->
                 when (action) {
                     is ModerationAction.DisplayProfile -> openRoomMemberDetails(target.userId)
+                    // Fork (Matrix Chat): member sheet → the existing chat with that person
+                    is ModerationAction.OpenChat -> callback.navigateToRoom(action.roomId)
                     else -> state.moderationState.eventSink(RoomMemberModerationEvent.ProcessAction(action, target))
                 }
             },

@@ -155,3 +155,13 @@ offline argos for text — nothing goes to a cloud service, nothing is posted to
 
 Details and the parity table: `TRANSCRIBE-TRANSLATE.md`.
 
+
+## Open chat from a member (chagai.27)
+
+Tap somebody in a group → **Open chat** (under *View profile*) goes straight to the private chat
+he already has with that person — the WhatsApp / Telegram / Signal / Instagram one, or a plain
+Matrix direct chat. It never creates a new chat: when there is none the row reads "No chat with
+this person yet". The profile's **Message** button opens the same existing chat.
+
+How the chat is found (WhatsApp people have two ids, and the app's built-in lookup misses the chat
+for the one shown in groups): `OPEN-CHAT.md`.

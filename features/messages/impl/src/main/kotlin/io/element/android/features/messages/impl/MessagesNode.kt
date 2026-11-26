@@ -359,6 +359,8 @@ class MessagesNode(
                 onSelectAction = { action, target ->
                     when (action) {
                         is ModerationAction.DisplayProfile -> callback.navigateToRoomMemberDetails(target.userId)
+                        // Fork (Matrix Chat): member sheet → the existing chat with that person
+                        is ModerationAction.OpenChat -> callback.handlePermalinkClick(PermalinkData.RoomLink(action.roomId.toRoomIdOrAlias()))
                         else -> state.roomMemberModerationState.eventSink(RoomMemberModerationEvent.ProcessAction(action, target))
                     }
                 },

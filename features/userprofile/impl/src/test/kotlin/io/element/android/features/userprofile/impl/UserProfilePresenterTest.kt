@@ -30,7 +30,10 @@ import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.encryption.identity.IdentityState
 import io.element.android.libraries.matrix.api.room.StateEventType
 import io.element.android.libraries.matrix.api.user.MatrixUser
+import io.element.android.libraries.matrix.api.chagai.ExistingChat
+import io.element.android.libraries.matrix.api.chagai.ExistingChatFinder
 import io.element.android.libraries.matrix.test.AN_EXCEPTION
+import io.element.android.libraries.matrix.test.chagai.FakeExistingChatFinder
 import io.element.android.libraries.matrix.test.A_ROOM_ID
 import io.element.android.libraries.matrix.test.A_USER_ID
 import io.element.android.libraries.matrix.test.A_USER_ID_2
@@ -50,6 +53,7 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -401,11 +405,59 @@ class UserProfilePresenterTest {
         ignoredUsersFlow = ignoredUsersFlow,
     )
 
+    @Test
+    fun `fork - a bridged chat the SDK lookup misses is opened directly, nothing is created`() = runTest {
+        val executeResult = lambdaRecorder<MatrixUser, Boolean, MutableState<AsyncAction<RoomId>>, Unit> { _, _, _ -> }
+        val finder = FakeExistingChatFinder { ExistingChat.Found(A_ROOM_ID) }
+        val presenter = createUserProfilePresenter(
+            client = createFakeMatrixClient().apply { givenFindDmResult(Result.success(null)) },
+            // Not Alice: in these tests Alice is the signed-in account itself.
+            userId = A_USER_ID_2,
+            startDMAction = FakeStartDMAction(executeResult = executeResult),
+            existingChatFinder = finder,
+        )
+        moleculeFlow(RecompositionMode.Immediate) {
+            presenter.present()
+        }.test {
+            var state = awaitItem()
+            while (state.dmRoomId == null) state = awaitItem()
+            assertThat(state.dmRoomId).isEqualTo(A_ROOM_ID)
+            state.eventSink(UserProfileEvent.StartDM)
+            while (state.startDmActionState.isUninitialized()) state = awaitItem()
+            assertThat(state.startDmActionState).isEqualTo(AsyncAction.Success(A_ROOM_ID))
+            executeResult.assertions().isNeverCalled()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `fork - no existing chat keeps the upstream behaviour`() = runTest {
+        val executeResult = lambdaRecorder<MatrixUser, Boolean, MutableState<AsyncAction<RoomId>>, Unit> { _, _, _ -> }
+        val presenter = createUserProfilePresenter(
+            client = createFakeMatrixClient().apply { givenFindDmResult(Result.success(null)) },
+            // Not Alice: in these tests Alice is the signed-in account itself.
+            userId = A_USER_ID_2,
+            startDMAction = FakeStartDMAction(executeResult = executeResult),
+            existingChatFinder = FakeExistingChatFinder { ExistingChat.None },
+        )
+        moleculeFlow(RecompositionMode.Immediate) {
+            presenter.present()
+        }.test {
+            val state = awaitFirstItem()
+            assertThat(state.dmRoomId).isNull()
+            state.eventSink(UserProfileEvent.StartDM)
+            runCurrent()
+            executeResult.assertions().isCalledOnce()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     private fun createUserProfilePresenter(
         client: MatrixClient = createFakeMatrixClient(),
         userId: UserId = UserId("@alice:server.org"),
         startDMAction: StartDMAction = FakeStartDMAction(),
         isElementCallAvailable: Boolean = true,
+        existingChatFinder: ExistingChatFinder = FakeExistingChatFinder(),
     ): UserProfilePresenter {
         return UserProfilePresenter(
             userId = userId,
@@ -414,6 +466,7 @@ class UserProfilePresenterTest {
             sessionEnterpriseService = FakeSessionEnterpriseService(
                 isElementCallAvailableResult = { isElementCallAvailable },
             ),
+            existingChatFinder = existingChatFinder,
         )
     }
 }

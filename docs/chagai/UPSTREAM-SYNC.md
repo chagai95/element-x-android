@@ -57,6 +57,7 @@ listed conflicts by hand), walk the checklist below, then `./release.sh --notes 
 | `libraries/push/impl/.../factories/NotificationCreator.kt` | open/reply-to event never the quick reply's made-up id (`QuickReplyEvents`) | 2 lines + 1 import |
 | `appconfig/build.gradle.kts` | bug-report URL = `chagai.bugReportUrl` property, never Element's | 1 value |
 | `features/roomdetails/impl/.../notificationsettings/RoomNotificationSettings{Node,View}.kt` | per-chat "Ring like a call" slot | +15, +7 |
+| `features/roommembermoderation/{api,impl}` (`ModerationAction.OpenChat`, state field, presenter + view hooks), `features/messages/impl/.../{MessagesNode,threads/ThreadedMessagesNode}.kt`, `features/roomdetails/impl/.../{members/RoomMemberListNode,RoomDetailsFlowNode}.kt`, `features/userprofile/impl/.../UserProfilePresenter.kt` | "Open chat" in the member sheet + profile Message opens the existing bridged chat (`OPEN-CHAT.md`) | small hooks, each marked `Fork (Matrix Chat)`; a new `ModerationAction` subtype means every upstream `when (action)` needs the branch |
 
 Rule of thumb for new work: a new module or a new file first; an upstream file only for a
 one-line hook, and record it in this table.

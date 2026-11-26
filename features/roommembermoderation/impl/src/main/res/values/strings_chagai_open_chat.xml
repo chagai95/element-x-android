@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fork (Matrix Chat): "Open chat" in the member sheet. Not managed by Localazy. -->
+<resources>
+    <string name="chagai_member_open_chat">Open chat</string>
+    <string name="chagai_member_open_chat_searching">Open chat (looking for it…)</string>
+    <string name="chagai_member_open_chat_none">No chat with this person yet</string>
+    <string name="chagai_member_open_chat_failed">Open chat (could not check, no connection?)</string>
+</resources>

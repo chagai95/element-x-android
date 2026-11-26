@@ -12,6 +12,7 @@ import io.element.android.features.roommembermoderation.api.ModerationActionStat
 import io.element.android.features.roommembermoderation.api.RoomMemberModerationEvent
 import io.element.android.features.roommembermoderation.api.RoomMemberModerationPermissions
 import io.element.android.features.roommembermoderation.api.RoomMemberModerationState
+import io.element.android.features.roommembermoderation.impl.chagai.OpenChatState
 import io.element.android.libraries.architecture.AsyncAction
 import io.element.android.libraries.matrix.api.user.MatrixUser
 import kotlinx.collections.immutable.ImmutableList
@@ -24,6 +25,8 @@ data class InternalRoomMemberModerationState(
     val banUserAsyncAction: AsyncAction<Unit>,
     val unbanUserAsyncAction: AsyncAction<Unit>,
     override val eventSink: (RoomMemberModerationEvent) -> Unit,
+    // Fork (Matrix Chat): the "Open chat" row of the member sheet.
+    val openChat: OpenChatState = OpenChatState.Hidden,
 ) : RoomMemberModerationState {
     val canDisplayActions = actions.isNotEmpty()
 }

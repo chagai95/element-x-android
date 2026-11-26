@@ -17,13 +17,20 @@ import io.element.android.features.roommembermoderation.api.RoomMemberModeration
 import io.element.android.features.roommembermoderation.api.RoomMemberModerationState
 import io.element.android.libraries.architecture.AsyncAction
 import io.element.android.libraries.core.coroutine.CoroutineDispatchers
+import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.room.JoinedRoom
 import io.element.android.libraries.matrix.api.room.RoomMember
 import io.element.android.libraries.matrix.api.room.RoomMembersState
 import io.element.android.libraries.matrix.api.room.RoomMembershipState
 import io.element.android.libraries.matrix.api.room.powerlevels.RoomPowerLevels
 import io.element.android.libraries.matrix.api.user.MatrixUser
+import io.element.android.features.roommembermoderation.impl.chagai.OpenChatState
+import io.element.android.libraries.matrix.api.chagai.ExistingChat
+import io.element.android.libraries.matrix.api.chagai.ExistingChatFinder
+import io.element.android.libraries.matrix.test.A_ROOM_ID
 import io.element.android.libraries.matrix.test.A_USER_ID
+import io.element.android.libraries.matrix.test.chagai.FakeExistingChatFinder
+import kotlinx.coroutines.CompletableDeferred
 import io.element.android.libraries.matrix.test.room.FakeBaseRoom
 import io.element.android.libraries.matrix.test.room.FakeJoinedRoom
 import io.element.android.libraries.matrix.test.room.aRoomInfo
@@ -384,15 +391,88 @@ class RoomMemberModerationPresenterTest {
         }
     }
 
+    @Test
+    fun `fork - open chat - the existing chat is offered and the action carries its room`() = runTest {
+        val finder = FakeExistingChatFinder { ExistingChat.Found(A_ROOM_ID) }
+        createRoomMemberModerationPresenter(room = aJoinedRoom(), existingChatFinder = finder).test {
+            awaitState().eventSink(RoomMemberModerationEvent.ShowActionsForUser(otherUser))
+            // (every state write is its own emission in these tests, so wait for the one that matters)
+            val shown = awaitStateWhere { it.openChat == OpenChatState.Found(A_ROOM_ID) }
+            assertThat(shown.selectedUser).isEqualTo(otherUser)
+            assertThat(finder.asked).containsExactly(otherUser.userId)
+            // Picking it closes the sheet like any other action and changes nothing in the room.
+            shown.eventSink(RoomMemberModerationEvent.ProcessAction(ModerationAction.OpenChat(A_ROOM_ID), otherUser))
+            val after = awaitStateWhere { it.actions.isEmpty() }
+            assertThat(after.kickUserAsyncAction).isEqualTo(AsyncAction.Uninitialized)
+            assertThat(after.banUserAsyncAction).isEqualTo(AsyncAction.Uninitialized)
+            assertThat(after.unbanUserAsyncAction).isEqualTo(AsyncAction.Uninitialized)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `fork - open chat - still looking, then no chat`() = runTest {
+        val answer = CompletableDeferred<ExistingChat>()
+        val finder = FakeExistingChatFinder { answer.await() }
+        createRoomMemberModerationPresenter(room = aJoinedRoom(), existingChatFinder = finder).test {
+            val initial = awaitState()
+            assertThat(initial.openChat).isEqualTo(OpenChatState.Hidden)
+            initial.eventSink(RoomMemberModerationEvent.ShowActionsForUser(otherUser))
+            awaitStateWhere { it.openChat == OpenChatState.Searching }
+            answer.complete(ExistingChat.None)
+            awaitStateWhere { it.openChat == OpenChatState.NotFound }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `fork - open chat - a failed lookup is not a 'no chat', and closing the sheet clears it`() = runTest {
+        val finder = FakeExistingChatFinder { ExistingChat.Unknown }
+        createRoomMemberModerationPresenter(room = aJoinedRoom(), existingChatFinder = finder).test {
+            awaitState().eventSink(RoomMemberModerationEvent.ShowActionsForUser(otherUser))
+            val failed = awaitStateWhere { it.openChat == OpenChatState.Failed }
+            failed.eventSink(InternalRoomMemberModerationEvent.Reset)
+            awaitStateWhere { it.selectedUser == null && it.openChat == OpenChatState.Hidden && it.actions.isEmpty() }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `fork - open chat - no row for myself`() = runTest {
+        val room = aJoinedRoom()
+        val me = MatrixUser(userId = room.sessionId)
+        val finder = FakeExistingChatFinder { ExistingChat.Found(A_ROOM_ID) }
+        createRoomMemberModerationPresenter(room = room, existingChatFinder = finder).test {
+            awaitState().eventSink(RoomMemberModerationEvent.ShowActionsForUser(me))
+            awaitStateWhere { it.selectedUser == me && it.actions.isNotEmpty() }
+            assertThat(finder.asked).isEmpty()
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    private val otherUser = MatrixUser(userId = UserId("@whatsapp_lid-100200300400500:example.org"))
+
+    private suspend fun TurbineTestContext<RoomMemberModerationState>.awaitStateWhere(
+        predicate: (InternalRoomMemberModerationState) -> Boolean,
+    ): InternalRoomMemberModerationState {
+        while (true) {
+            val state = awaitState()
+            if (predicate(state)) return state
+        }
+    }
+
     private fun TestScope.createRoomMemberModerationPresenter(
         room: JoinedRoom,
         dispatchers: CoroutineDispatchers = testCoroutineDispatchers(),
         analyticsService: AnalyticsService = FakeAnalyticsService(),
+        existingChatFinder: ExistingChatFinder = FakeExistingChatFinder(),
     ): RoomMemberModerationPresenter {
         return RoomMemberModerationPresenter(
             room = room,
             dispatchers = dispatchers,
             analyticsService = analyticsService,
+            existingChatFinder = existingChatFinder,
         )
     }
 

@@ -262,6 +262,11 @@ class RoomDetailsFlowNode(
                     override fun navigateToAvatarPreview(username: String, avatarUrl: String) {
                         overlay.show(NavTarget.AvatarPreview(username, avatarUrl))
                     }
+
+                    // Fork (Matrix Chat): member sheet → the existing chat with that person
+                    override fun navigateToRoom(roomId: RoomId) {
+                        callback.navigateToRoom(roomId, emptyList())
+                    }
                 }
                 createNode<RoomMemberListNode>(buildContext, listOf(roomMemberListCallback))
             }
