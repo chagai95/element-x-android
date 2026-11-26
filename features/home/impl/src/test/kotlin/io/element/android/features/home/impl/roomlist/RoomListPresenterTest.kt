@@ -45,6 +45,7 @@ import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.api.core.RoomId
 import io.element.android.libraries.matrix.api.core.SessionId
 import io.element.android.libraries.matrix.api.encryption.RecoveryState
+import io.element.android.libraries.matrix.api.notificationsettings.NotificationSettingsService
 import io.element.android.libraries.matrix.api.room.CurrentUserMembership
 import io.element.android.libraries.matrix.api.room.RoomNotificationMode
 import io.element.android.libraries.matrix.api.roomlist.RoomList
@@ -674,7 +675,10 @@ class RoomListPresenterTest {
                 roomLatestEventFormatter = roomLatestEventFormatter,
             ),
             coroutineDispatchers = testCoroutineDispatchers(),
-            notificationSettingsService = client.notificationSettingsService,
+            // Fork: the data source reads the muted rooms at start (chagai/MutedChats.kt); none here.
+            notificationSettingsService = object : NotificationSettingsService by client.notificationSettingsService {
+                override suspend fun getRoomsWithUserDefinedRules(): Result<List<RoomId>> = Result.success(emptyList())
+            },
             sessionCoroutineScope = backgroundScope,
             dateTimeObserver = FakeDateTimeObserver(),
             analyticsService = FakeAnalyticsService(),

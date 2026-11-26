@@ -20,6 +20,9 @@ enum class RoomListFilter(val stringResource: Int) {
     People(R.string.screen_roomlist_filter_people),
     Rooms(R.string.screen_roomlist_filter_rooms),
     Favourites(R.string.screen_roomlist_filter_favourites),
+
+    // Fork: muted chats live under this chip instead of in the main list (chagai/MutedChats.kt).
+    Muted(R.string.chagai_roomlist_filter_muted),
     Invites(R.string.screen_roomlist_filter_invites);
 
     val incompatibleFilters: Set<RoomListFilter>
@@ -28,7 +31,8 @@ enum class RoomListFilter(val stringResource: Int) {
             People -> setOf(Rooms, Invites)
             Unread -> setOf(Invites)
             Favourites -> setOf(Invites)
-            Invites -> setOf(Rooms, People, Unread, Favourites)
+            Muted -> setOf(Invites)
+            Invites -> setOf(Rooms, People, Unread, Favourites, Muted)
         }
 }
 
@@ -38,6 +42,8 @@ fun RoomListFilter.into(): MatrixRoomListFilter {
         RoomListFilter.People -> MatrixRoomListFilter.Category.People
         RoomListFilter.Unread -> MatrixRoomListFilter.Unread
         RoomListFilter.Favourites -> MatrixRoomListFilter.Favorite
+        // Fork: matches everything here; RoomListDataSource narrows it to the muted rooms (MutedChats.sdkFilter).
+        RoomListFilter.Muted -> MatrixRoomListFilter.all()
         RoomListFilter.Invites -> MatrixRoomListFilter.Invite
     }
 }

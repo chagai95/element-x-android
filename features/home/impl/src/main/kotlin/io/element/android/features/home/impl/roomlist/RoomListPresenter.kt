@@ -27,6 +27,7 @@ import dev.zacsweers.metro.Inject
 import im.vector.app.features.analytics.plan.Interaction
 import io.element.android.features.announcement.api.Announcement
 import io.element.android.features.announcement.api.AnnouncementService
+import io.element.android.features.home.impl.chagai.MutedChats
 import io.element.android.features.home.impl.datasource.RoomListDataSource
 import io.element.android.features.home.impl.filters.RoomListFiltersState
 import io.element.android.features.home.impl.filters.into
@@ -160,7 +161,8 @@ class RoomListPresenter(
             val selectedFilters = filtersState.selectedFilters().map { filter -> filter.into() }
             val selectedSpaceFilter = spaceFiltersState.selectedFilter().into()
             val allFilters = RoomListFilter.All(selectedFilters + listOfNotNull(selectedSpaceFilter))
-            roomListDataSource.updateFilter(allFilters)
+            // Fork: muted chats are left out of the list unless a chip asks for them (chagai/MutedChats.kt).
+            roomListDataSource.updateFilter(allFilters, MutedChats.modeFor(filtersState.selectedFilters()))
         }
 
         val canReportRoom by produceState(false) { value = client.canReportRoom() }

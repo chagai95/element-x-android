@@ -126,6 +126,16 @@ own server. Implemented in `features/rageshake/impl/.../chagai/LiveLogs*`, `Push
 
 ---
 
+## 8. Muted chats stay out of the main chat list (2026-11-26)
+
+A muted chat (bell-off icon) no longer appears in the main chat list, however recent its last
+message — nor under **Unread**, **People** or **Rooms**. All muted chats are under the new
+**Muted** chip (next to Favorites), newest first, and it combines with the other chips (Muted +
+Unread = muted chats with something new). **Favorites** still lists a muted favourite, invitations
+are never hidden, and **search finds muted chats exactly as before**. Mute a chat and it leaves the
+main list; unmute it and it is back. "Muted" is the app's *Mute* setting; "Mentions only" chats
+stay in the main list. Nothing changes on the server or in his other apps. Details: `MUTED-CHATS.md`.
+
 ## Deliberate non-goals
 
 - **No Google Play flavour.** The `gplay` flavour's Firebase config is bound to Element's own

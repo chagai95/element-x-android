@@ -10,6 +10,9 @@ package io.element.android.features.home.impl.datasource
 
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import io.element.android.features.home.impl.chagai.MutedChats
+import io.element.android.features.home.impl.chagai.MutedChatsMode
+import io.element.android.features.home.impl.chagai.VisibleChats
 import io.element.android.features.home.impl.model.RoomListRoomSummary
 import io.element.android.libraries.androidutils.diff.DiffCacheUpdater
 import io.element.android.libraries.androidutils.diff.MutableListDiffCache
@@ -81,6 +84,21 @@ class RoomListDataSource(
 
     val roomSummariesFlow: Flow<ImmutableList<RoomListRoomSummary>> = _roomSummariesFlow
 
+    // Fork: muted chats are left out of the list (chagai/MutedChats.kt). All of this state is only
+    // written under [lock], except [mutedIds] which is replaced as a whole.
+    private var baseFilter: RoomListFilter = RoomListFilter.all()
+    private var mutedChatsMode = MutedChatsMode.HideMuted
+
+    @Volatile private var mutedIds: Set<RoomId> = emptySet()
+
+    @Volatile private var visibleChats = VisibleChats.Empty
+    private var moreRowsRequestedAtRawSize = -1
+    private var mutedIdsJob: Job? = null
+
+    init {
+        refreshMutedIds()
+    }
+
     val loadingState = roomList.loadingState
 
     fun launchIn(coroutineScope: CoroutineScope): Job {
@@ -92,13 +110,62 @@ class RoomListDataSource(
             .launchIn(coroutineScope)
     }
 
-    suspend fun updateFilter(filter: RoomListFilter) {
-        roomList.updateFilter(filter)
+    suspend fun updateFilter(filter: RoomListFilter, mutedChatsMode: MutedChatsMode = MutedChatsMode.HideMuted) {
+        val modeChanged = lock.withLock {
+            baseFilter = filter
+            moreRowsRequestedAtRawSize = -1
+            (this.mutedChatsMode != mutedChatsMode).also { this.mutedChatsMode = mutedChatsMode }
+        }
+        roomList.updateFilter(MutedChats.sdkFilter(filter, mutedChatsMode, mutedIds))
+        // The SDK answers a new filter with a new list; do not depend on it to apply a new mode.
+        if (modeChanged) refilter()
+    }
+
+    private fun refreshMutedIds() {
+        mutedIdsJob?.cancel()
+        mutedIdsJob = sessionCoroutineScope.launch(coroutineDispatchers.io) {
+            val ids = MutedChats.loadMutedIds(notificationSettingsService) ?: return@launch
+            if (ids == mutedIds) return@launch
+            mutedIds = ids
+            val (filter, mode) = lock.withLock { baseFilter to mutedChatsMode }
+            if (mode == MutedChatsMode.OnlyMuted) {
+                roomList.updateFilter(MutedChats.sdkFilter(filter, mode, ids))
+            }
+            refilter()
+        }
+    }
+
+    private suspend fun refilter() = withContext(coroutineDispatchers.computation) {
+        val more = lock.withLock {
+            val roomSummaries = roomList.summaries.replayCache.firstOrNull() ?: return@withLock false
+            val visible = applyMutedChats(roomSummaries)
+            diffCacheUpdater.updateWith(visible.summaries)
+            buildAndEmitAllRooms(visible.summaries)
+            shouldLoadMoreRows(visible)
+        }
+        if (more) loadMoreRows()
+    }
+
+    /** Must be called under [lock]. */
+    private fun applyMutedChats(roomSummaries: List<RoomSummary>): VisibleChats {
+        return MutedChats.visible(roomSummaries, mutedChatsMode, mutedIds).also { visibleChats = it }
+    }
+
+    /** Must be called under [lock]. */
+    private fun shouldLoadMoreRows(visible: VisibleChats): Boolean {
+        if (!MutedChats.needsMoreRows(visible, moreRowsRequestedAtRawSize)) return false
+        moreRowsRequestedAtRawSize = visible.rawSize
+        return true
+    }
+
+    private fun loadMoreRows() {
+        sessionCoroutineScope.launch { roomList.loadMore() }
     }
 
     suspend fun updateVisibleRange(visibleRange: IntRange) = coroutineScope {
         launch {
-            roomList.updateVisibleRange(visibleRange, PAGINATION_THRESHOLD)
+            // Fork: the SDK counts positions in its own list, which also holds the muted chats left out here.
+            roomList.updateVisibleRange(visibleChats.rawRange(visibleRange), PAGINATION_THRESHOLD)
         }
         launch {
             subscribeToVisibleRoomsIfNeeded(visibleRange)
@@ -130,6 +197,7 @@ class RoomListDataSource(
             .debounce(0.5.seconds)
             .onEach {
                 roomList.rebuildSummaries()
+                refreshMutedIds()
             }
             .launchIn(sessionCoroutineScope)
     }
@@ -146,10 +214,13 @@ class RoomListDataSource(
     }
 
     private suspend fun replaceWith(roomSummaries: List<RoomSummary>) = withContext(coroutineDispatchers.computation) {
-        lock.withLock {
-            diffCacheUpdater.updateWith(roomSummaries)
-            buildAndEmitAllRooms(roomSummaries)
+        val more = lock.withLock {
+            val visible = applyMutedChats(roomSummaries)
+            diffCacheUpdater.updateWith(visible.summaries)
+            buildAndEmitAllRooms(visible.summaries)
+            shouldLoadMoreRows(visible)
         }
+        if (more) loadMoreRows()
     }
 
     private suspend fun buildAndEmitAllRooms(roomSummaries: List<RoomSummary>, useCache: Boolean = true) {
@@ -211,7 +282,8 @@ class RoomListDataSource(
 
     private suspend fun rebuildAllRoomSummaries() {
         lock.withLock {
-            roomList.summaries.replayCache.firstOrNull()?.let { roomSummaries ->
+            roomList.summaries.replayCache.firstOrNull()?.let { allRoomSummaries ->
+                val roomSummaries = applyMutedChats(allRoomSummaries).summaries
                 diffCacheUpdater.updateWith(roomSummaries)
                 buildAndEmitAllRooms(roomSummaries, useCache = false)
             }

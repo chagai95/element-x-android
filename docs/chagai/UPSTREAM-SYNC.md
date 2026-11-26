@@ -25,6 +25,7 @@ listed conflicts by hand), walk the checklist below, then `./release.sh --notes 
 | 6 | Push sets itself up (pusher before verification, reachable gateway) | `:libraries:push:impl:testDebugUnitTest` | Settings → Notifications shows UnifiedPush distributor; a message wakes the phone (PUSH.md) |
 | 8 | Matrix Chat notification icon ("[m]", not Element's) | `app/src/main/res/drawable/ic_notification.xml` exists and wins the merge | a notification shows the [m] |
 | 9 | Callbot "Open call" action (Jitsi app) + per-chat "Ring like a call" + incoming-call screen (bridged calls of every app → Open <App>; follow-ups folded into the ring) | `:features:callreminders:impl:testDebugUnitTest` (IncomingRingDeciderTest, BridgedCallsTest, FollowUpRingTest), `:libraries:push:impl:testDebugUnitTest` (MessageLinksTest, InstagramLinksTest, OpenLinkActionFactoryTest, NotificationTextTest, SilentEventsTest, FallbackRoomTest) | Settings → Call reminders → Test the call screen |
+| 10 | Muted chats stay out of the main chat list, Muted chip, search still finds them | `:features:home:impl:testDebugUnitTest` (`MutedChatsTest`) | mute a chat that just got a message → gone from the list, present under Muted and in search; unmute → back |
 | 7 | No analytics / crash reporting, fdroid flavour only | `grep -r posthog\|sentry` keys empty in BuildTimeConfig | — |
 
 ## Where our code lives (keep it this way — it is why merges are small)
@@ -43,6 +44,7 @@ listed conflicts by hand), walk the checklist below, then `./release.sh --notes 
 | `appnav/.../session/MatrixSessionCache.kt` (+ tests) | hook our observers into session lifecycle | small |
 | `plugins/.../config/BuildTimeConfig.kt`, `plugins/.../Versions.kt` | branding, server, version | +17/-12, +13/-2 |
 | `features/login/.../AccountProviderDataSource.kt`, `onboarding/*` | default provider | +3/-3 |
+| `features/home/impl/.../datasource/RoomListDataSource.kt`, `.../filters/RoomListFilter.kt`, `.../filters/RoomListFiltersEmptyStateResources.kt`, `.../roomlist/RoomListPresenter.kt` | muted chats left out of the main list + the Muted chip (logic in own `chagai/MutedChats.kt`). If upstream ships its own low-priority chip (strings `screen_roomlist_filter_low_priority*` are already there, the SDK has `LowPriority`/`NonLowPriority` filters), keep both: ours is about the mute setting, not the tag | ~+75, +7, +4, +2 |
 | `libraries/push/impl/.../DefaultPushService.kt`, `pushproviders/unifiedpush/.../UnifiedPushConfig.kt` | push self-setup, gateway | +11/-2, +20 |
 | `features/preferences/.../ElementLegal.kt`, `NotificationSettingsState.kt` | About link, push status | small |
 | `features/login/impl/src/main/res/values-*/translations.xml` | branded strings — **conflicted (values-ro) with v26.10.0**; prefer `values/strings_chagai.xml` overrides over editing upstream translation files | — |

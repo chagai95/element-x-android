@@ -31,6 +31,7 @@ class RoomListFiltersPresenterTest {
                     filterSelectionState(RoomListFilter.People, false),
                     filterSelectionState(RoomListFilter.Rooms, false),
                     filterSelectionState(RoomListFilter.Favourites, false),
+                    filterSelectionState(RoomListFilter.Muted, false),
                     filterSelectionState(RoomListFilter.Invites, false),
                 )
             }
@@ -50,6 +51,7 @@ class RoomListFiltersPresenterTest {
                     filterSelectionState(RoomListFilter.Rooms, true),
                     filterSelectionState(RoomListFilter.Unread, false),
                     filterSelectionState(RoomListFilter.Favourites, false),
+                    filterSelectionState(RoomListFilter.Muted, false),
                 ).inOrder()
 
                 assertThat(state.selectedFilters()).containsExactly(
@@ -65,6 +67,7 @@ class RoomListFiltersPresenterTest {
                     filterSelectionState(RoomListFilter.People, false),
                     filterSelectionState(RoomListFilter.Rooms, false),
                     filterSelectionState(RoomListFilter.Favourites, false),
+                    filterSelectionState(RoomListFilter.Muted, false),
                     filterSelectionState(RoomListFilter.Invites, false),
                 ).inOrder()
                 assertThat(state.selectedFilters()).isEmpty()
@@ -89,6 +92,7 @@ class RoomListFiltersPresenterTest {
                     filterSelectionState(RoomListFilter.Unread, false),
                     filterSelectionState(RoomListFilter.People, false),
                     filterSelectionState(RoomListFilter.Rooms, false),
+                    filterSelectionState(RoomListFilter.Muted, false),
                 ).inOrder()
             }
         }
@@ -110,6 +114,7 @@ class RoomListFiltersPresenterTest {
                     filterSelectionState(RoomListFilter.People, true),
                     filterSelectionState(RoomListFilter.Unread, false),
                     filterSelectionState(RoomListFilter.Favourites, false),
+                    filterSelectionState(RoomListFilter.Muted, false),
                 ).inOrder()
             }
         }

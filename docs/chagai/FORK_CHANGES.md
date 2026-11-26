@@ -50,6 +50,14 @@ on "sign in with Element Classic" are left — that screen is literally about th
 |---|---|
 | Chats deleted on the server while the app was closed stayed "joined" and unread for ever. 20 s after start the app compares with `/joined_rooms` and lets the SDK mark missing ones left. | own: `libraries/matrix/impl/.../room/GhostRoomSweeper.kt`; upstream: `libraries/matrix/impl/.../RustMatrixClient.kt` (one hook in `init`) |
 
+## 4b. Muted chats leave the main chat list (2026-11-26)
+
+Design, the edge cases and what the SDK offers: `MUTED-CHATS.md`.
+
+| What / why | Where |
+|---|---|
+| Muted chats (bell-off) kept landing on top of the recency-sorted list. They are now **left out of the main list** (also under Unread / People / Rooms) and live under a new **Muted** chip; Favourites and Invites are untouched; search is untouched and finds them. Client-side only: no tag, no push rule, nothing on the server changes. | own: `features/home/impl/.../chagai/MutedChats.kt` (all the logic, pure), `features/home/impl/src/main/res/values/strings_chagai_muted.xml`; upstream: `features/home/impl/.../filters/RoomListFilter.kt` (enum entry `Muted` + its `incompatibleFilters` / `into()` branches), `.../filters/RoomListFiltersEmptyStateResources.kt` (one branch), `.../roomlist/RoomListPresenter.kt` (1 line: passes the mode), `.../datasource/RoomListDataSource.kt` (filters the SDK list before the diff cache, translates the visible range back to SDK positions, loads more pages when too few rows are left, reads the muted room ids at start and on push-rule changes); tests: `.../chagai/MutedChatsTest.kt`, constructor/expectation lines in `RoomListDataSourceTest`, `RoomListPresenterTest`, `RoomListFiltersPresenterTest` |
+
 ## 5. Call reminders (alarm-style) and ring-from-server
 
 | What / why | Where |

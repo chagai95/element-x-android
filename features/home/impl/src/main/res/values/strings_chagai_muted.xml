@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fork (Matrix Chat): muted chats are kept out of the main chat list and shown under their own chip. -->
+<resources>
+    <string name="chagai_roomlist_filter_muted">Muted</string>
+    <string name="chagai_roomlist_filter_muted_empty_state_title">You don\'t have muted chats</string>
+    <string name="chagai_roomlist_filter_muted_empty_state_subtitle">Chats you mute are kept out of the main list and shown here. Search always finds them.</string>
+</resources>
