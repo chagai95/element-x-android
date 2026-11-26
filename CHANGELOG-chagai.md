@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.26 — 2026-11-26
+
+- Reels from Instagram now really get the Open link button (they arrive as a video with the link as caption, which the button had missed), and the notification shows the short link instead of raw markdown. Somebody answering a poll no longer produces a 'You have 1 new message' notification; a new poll still notifies. That generic notification now opens its chat when tapped.
+
 ## 26.09.4-chagai.25 — 2026-11-24
 
 - Open link: a notification whose message contains an Instagram reel or post link now has an Open link button that opens it straight in Instagram and marks the chat read.
