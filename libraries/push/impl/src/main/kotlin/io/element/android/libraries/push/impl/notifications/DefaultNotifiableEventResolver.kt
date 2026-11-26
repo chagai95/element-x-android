@@ -54,6 +54,8 @@ import io.element.android.libraries.matrix.api.timeline.item.event.VoiceMessageT
 import io.element.android.libraries.matrix.ui.messages.toPlainText
 import io.element.android.libraries.push.impl.R
 import io.element.android.libraries.push.impl.db.PushRequest
+import io.element.android.libraries.push.impl.notifications.chagai.NotificationText
+import io.element.android.libraries.push.impl.notifications.chagai.SilentEvents
 import io.element.android.libraries.push.impl.notifications.chagai.withLinkFrom
 import io.element.android.libraries.push.impl.notifications.model.InviteNotifiableEvent
 import io.element.android.libraries.push.impl.notifications.model.NotifiableMessageEvent
@@ -130,7 +132,7 @@ class DefaultNotifiableEventResolver(
         val notificationDataMap = notificationsResult.getOrNull()!!.mapValues { (_, notificationData) ->
             notificationData.flatMap { data ->
                 data.asNotifiableEvent(client, sessionId, otherSessionUserIds)
-            }
+            }.let { SilentEvents.filter(it) } // fork: a poll answer is not a notification
         }
 
         return Result.success(
@@ -196,7 +198,7 @@ class DefaultNotifiableEventResolver(
                     noisy = isNoisy,
                     timestamp = this.timestamp,
                     senderDisambiguatedDisplayName = senderDisambiguatedDisplayName,
-                    body = messageBody,
+                    body = NotificationText.tidy(messageBody), // fork: no raw markdown links
                     imageUriString = imageUriString,
                     imageMimeType = imageMimeType.takeIf { imageUriString != null },
                     roomName = roomDisplayName,

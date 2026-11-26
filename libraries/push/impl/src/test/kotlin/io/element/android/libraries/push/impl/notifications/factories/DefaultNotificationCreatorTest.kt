@@ -101,6 +101,9 @@ class DefaultNotificationCreatorTest : RobolectricTest() {
             expectedCategory = null,
         )
         assertThat(result.channelId).isEqualTo(A_CHANNEL_ID)
+        // Fork (Matrix Chat): one chat -> the notification remembers it and a tap opens it.
+        assertThat(result.extras.getString("CHAGAI_FALLBACK_ROOM")).isEqualTo(aFallbackNotifiableEvent().roomId.value)
+        assertThat(result.contentIntent).isNotNull()
         // The notification must be posted on the silent channel.
         channelIdForMessage.assertions().isCalledOnce().with(value(A_SESSION_ID), value(false))
     }

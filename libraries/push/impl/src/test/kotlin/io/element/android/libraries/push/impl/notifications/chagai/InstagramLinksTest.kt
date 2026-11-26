@@ -74,4 +74,16 @@ class InstagramLinksTest {
         val html = "<a href=\"https://www.instagram.com/reel/abc/?a=1&amp;b=2\">watch</a>"
         assertThat(InstagramLinks.first(html, "watch")).isEqualTo("https://www.instagram.com/reel/abc/?a=1&b=2")
     }
+
+    /** The real bridged Reel of 2026-11-26 (an m.video whose caption is this body). */
+    @Test
+    fun `the exact bridge body - markdown link whose target carries the query`() {
+        val body = "[https://www.instagram.com/reel/DgIrYCBjGmQ/](https://www.instagram.com/reel/DgIrYCBjGmQ/?id=4037667833378531728_981925837&is_sponsored=false&is_ineligible_for_clips_chaining=false)"
+        val target = "https://www.instagram.com/reel/DgIrYCBjGmQ/?id=4037667833378531728_981925837&is_sponsored=false&is_ineligible_for_clips_chaining=false"
+        val html = "<p><a href=\"https://www.instagram.com/reel/DgIrYCBjGmQ/?id=4037667833378531728_981925837&amp;is_sponsored=false&amp;is_ineligible_for_clips_chaining=false\">https://www.instagram.com/reel/DgIrYCBjGmQ/</a></p>"
+        assertThat(InstagramLinks.first(null, body)).isEqualTo(target)
+        assertThat(InstagramLinks.first(html, body)).isEqualTo(target)
+        assertThat(InstagramLinks.first(html, null)).isEqualTo(target)
+        assertThat(InstagramLinks.first(null, "https://www.instagram.com/reel/DgIrYCBjGmQ/")).isEqualTo("https://www.instagram.com/reel/DgIrYCBjGmQ/")
+    }
 }

@@ -103,6 +103,13 @@ the phone's ringtone; switch in Call reminders → Settings. Implemented in
 (also a link forwarded into any other chat) gets an **Open link** button next to Mark as read and
 Quick reply. It opens the link in the Instagram app (or the browser), marks the chat read and
 clears the notification. No preview is loaded.
+From chagai.26 this also works for the way the Instagram bridge really sends a Reel (a video or
+photo whose caption is the link), and the notification shows the short link instead of raw
+`[link](link?…)` markdown.
+
+**Polls:** somebody answering a poll (WhatsApp groups) never produces a notification. A new poll
+still notifies with its question. The rare generic "You have 1 new message." notification opens
+the chat it belongs to when all its messages are from one chat.
 
 ## 7. Quiet message notifications, and logs that reach the server by themselves (chagai.18)
 

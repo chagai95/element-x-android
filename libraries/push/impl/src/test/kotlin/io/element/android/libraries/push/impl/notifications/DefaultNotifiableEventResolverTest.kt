@@ -243,6 +243,46 @@ class DefaultNotifiableEventResolverTest : RobolectricTest() {
         assertThat(result.getEvent(request)).isEqualTo(Result.success(expectedResult))
     }
 
+    /** Fork (Matrix Chat): the Instagram bridge sends a shared Reel as a video whose caption is a markdown link. */
+    @Test
+    fun `resolve event message video with a Reel link as caption - clean text and link kept`() = runTest {
+        val caption = "[https://www.instagram.com/reel/DgIrYCBjGmQ/](https://www.instagram.com/reel/DgIrYCBjGmQ/?id=4037667833378531728_981925837&is_sponsored=false&is_ineligible_for_clips_chaining=false)"
+        val sut = createDefaultNotifiableEventResolver(
+            notificationResult = Result.success(
+                mapOf(
+                    AN_EVENT_ID to Result.success(aNotificationData(
+                        content = NotificationContent.MessageLike.RoomMessage(
+                            senderId = A_USER_ID_2,
+                            messageType = VideoMessageType("reel.mp4", caption, null, MediaSource("url"), null)
+                        ),
+                    ))
+                )
+            )
+        )
+        val request = aPushRequest(A_SESSION_ID, A_ROOM_ID, AN_EVENT_ID, "firebase")
+        val result = sut.resolveEvents(A_SESSION_ID, listOf(request))
+        val expectedResult = ResolvedPushEvent.Event(
+            aNotifiableMessageEvent(body = "https://www.instagram.com/reel/DgIrYCBjGmQ/").copy(
+                instagramUrl = "https://www.instagram.com/reel/DgIrYCBjGmQ/?id=4037667833378531728_981925837&is_sponsored=false&is_ineligible_for_clips_chaining=false",
+            )
+        )
+        assertThat(result.getEvent(request)).isEqualTo(Result.success(expectedResult))
+    }
+
+    /** Fork (Matrix Chat): a WhatsApp poll vote must not become "You have 1 new message". */
+    @Test
+    fun `resolve poll answer the SDK cannot map is filtered out`() = runTest {
+        val error = NotificationResolverException.UnknownError(
+            "msg=Unsupported Event Type: 'org.matrix.msc3381.poll.response', details=Unsupported Event Type: 'org.matrix.msc3381.poll.response'"
+        )
+        val sut = createDefaultNotifiableEventResolver(
+            notificationResult = Result.success(mapOf(AN_EVENT_ID to Result.failure(error)))
+        )
+        val request = aPushRequest(A_SESSION_ID, A_ROOM_ID, AN_EVENT_ID, "firebase")
+        val result = sut.resolveEvents(A_SESSION_ID, listOf(request))
+        assertThat(result.getEvent(request)).isEqualTo(Result.failure<ResolvedPushEvent?>(NotificationResolverException.EventFilteredOut))
+    }
+
     @Test
     fun `resolve event message voice`() = runTest {
         val sut = createDefaultNotifiableEventResolver(

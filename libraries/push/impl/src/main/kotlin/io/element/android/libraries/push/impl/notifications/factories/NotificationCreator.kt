@@ -33,6 +33,7 @@ import io.element.android.libraries.matrix.ui.model.getBestName
 import io.element.android.libraries.push.api.notifications.NotificationBitmapLoader
 import io.element.android.libraries.push.impl.R
 import io.element.android.libraries.push.impl.notifications.RoomEventGroupInfo
+import io.element.android.libraries.push.impl.notifications.chagai.FallbackRoom
 import io.element.android.libraries.push.impl.notifications.chagai.QuickReplyEvents
 import io.element.android.libraries.push.impl.notifications.channels.NotificationChannels
 import io.element.android.libraries.push.impl.notifications.debug.annotateForDebug
@@ -334,6 +335,17 @@ class DefaultNotificationCreator(
             ?.getInt(FALLBACK_COUNTER_EXTRA)
             ?: 0
         val counter = existingCounter + fallbackNotifiableEvents.size
+        // Fork (Matrix Chat): all counted messages in one chat -> a tap opens that chat.
+        val fallbackRoom = FallbackRoom.merge(
+            hasExisting = existingNotification != null,
+            existingRoom = existingNotification?.extras?.getString(FallbackRoom.EXTRA),
+            newRooms = fallbackNotifiableEvents.map { it.roomId },
+        )
+        val fallbackIntent = if (fallbackRoom == FallbackRoom.MIXED) {
+            pendingIntentFactory.createOpenSessionPendingIntent(fallbackNotifiableEvent.sessionId)
+        } else {
+            pendingIntentFactory.createOpenRoomPendingIntent(fallbackNotifiableEvent.sessionId, RoomId(fallbackRoom), null)
+        }
         return NotificationCompat.Builder(context, channelId)
             .setOnlyAlertOnce(true)
             .setContentTitle(buildMeta.applicationName.annotateForDebug(7))
@@ -342,14 +354,17 @@ class DefaultNotificationCreator(
                     .annotateForDebug(8)
             )
             .setExtras(
-                Bundle().apply { putInt(FALLBACK_COUNTER_EXTRA, counter) },
+                Bundle().apply {
+                    putInt(FALLBACK_COUNTER_EXTRA, counter)
+                    putString(FallbackRoom.EXTRA, fallbackRoom)
+                },
             )
             .setNumber(counter)
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_ALL)
             .configureWith(notificationAccountParams)
             .setAutoCancel(true)
             .setWhen(fallbackNotifiableEvent.timestamp)
-            .setContentIntent(pendingIntentFactory.createOpenSessionPendingIntent(fallbackNotifiableEvent.sessionId))
+            .setContentIntent(fallbackIntent)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
     }

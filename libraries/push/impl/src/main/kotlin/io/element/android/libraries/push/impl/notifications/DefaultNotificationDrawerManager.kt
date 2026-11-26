@@ -204,7 +204,8 @@ class DefaultNotificationDrawerManager(
     override fun clearReadRoomsNotifications(sessionId: SessionId) {
         val notifications = activeNotificationsProvider.getNotificationsForSession(sessionId)
         val notificationsGroupedByRoomId = notifications.mapNotNull {
-            tryOrNull { RoomId(it.tag) }?.let { roomId -> roomId to it }
+            // Fork (Matrix Chat): only real room tags (the "FALLBACK" tag is not a room).
+            tryOrNull { RoomId(it.tag) }?.takeIf { roomId -> roomId.value.startsWith("!") }?.let { roomId -> roomId to it }
         }
 
         if (notificationsGroupedByRoomId.isEmpty()) return

@@ -7,6 +7,7 @@
 package io.element.android.libraries.push.impl.notifications.chagai
 
 import io.element.android.libraries.matrix.api.notification.NotificationContent
+import io.element.android.libraries.matrix.api.timeline.item.event.MessageTypeWithAttachment
 import io.element.android.libraries.matrix.api.timeline.item.event.NoticeMessageType
 import io.element.android.libraries.matrix.api.timeline.item.event.TextMessageType
 import io.element.android.libraries.push.impl.notifications.model.NotifiableMessageEvent
@@ -39,7 +40,13 @@ object MessageLinks {
     private fun unescape(s: String) = s.replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'")
 }
 
-/** Attaches [NotifiableMessageEvent.linkUrl] for text and notice messages. */
+/**
+ * Attaches [NotifiableMessageEvent.linkUrl] for text and notice messages, and
+ * [NotifiableMessageEvent.instagramUrl] for those plus every message with an attachment: the
+ * Instagram bridge delivers a shared Reel as an `m.video` (or `m.image`) whose *caption* is the
+ * link, so the caption has to be read too (chagai.26; chagai.25 only looked at text messages and
+ * therefore never matched a real bridged Reel).
+ */
 internal fun NotifiableMessageEvent.withLinkFrom(content: NotificationContent.MessageLike.RoomMessage): NotifiableMessageEvent {
     val link = when (val type = content.messageType) {
         is TextMessageType -> MessageLinks.firstLink(type.formatted?.body, type.body)
@@ -49,6 +56,7 @@ internal fun NotifiableMessageEvent.withLinkFrom(content: NotificationContent.Me
     val instagram = when (val type = content.messageType) {
         is TextMessageType -> InstagramLinks.first(type.formatted?.body, type.body)
         is NoticeMessageType -> InstagramLinks.first(type.formatted?.body, type.body)
+        is MessageTypeWithAttachment -> InstagramLinks.first(type.formattedCaption?.body, type.caption)
         else -> null
     }
     return if (link == null && instagram == null) this else copy(linkUrl = link ?: linkUrl, instagramUrl = instagram)
