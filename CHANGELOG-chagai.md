@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.28 — 2026-11-26
+
+- Muted chats no longer show in the main chat list (nor under Unread, People or Rooms). They are all under the new Muted button next to Favorites, and search finds them as before. Mute a chat and it leaves the list; unmute it and it is back.
+
 ## 26.09.4-chagai.27 — 2026-11-26
 
 - Open chat: tap a member in a group and the new Open chat row takes you straight to the private chat you already have with that person (WhatsApp, Telegram, Signal, Instagram or Matrix). It never creates a new chat; when there is none it says so. The profile's Message button opens the same existing chat.
