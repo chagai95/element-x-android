@@ -3,6 +3,26 @@
 Matrix Chat now shows the transcripts and translations his Cinny web client shows, from the same
 two services on his own server. Nothing is posted to any chat; nothing goes to a cloud service.
 
+## Video messages too (chagai.29)
+
+Since chagai.29 a **video message** gets exactly what a voice message gets: the "Transcript" line
+under it (the server's automatic transcript appears by itself when "show transcripts automatically"
+is on), long-press → **Show transcript**, and the same tap-to-transcribe fallback when the server
+has nothing stored. There is **no length limit and no "video notes only" rule** — every video
+message qualifies, as he asked ("keep it as it is and add the feature for videos as well").
+
+- App side only: one function, `transcribableMediaSource()` in `TranscribeTranslateUnderBubble.kt`,
+  decides which messages get a transcript (voice, audio, video); the long-press sheet asks the same
+  function, so the two places cannot drift apart again.
+- No server change: `app_transcribe_api.py` already looks in the daemon's video transcripts and
+  its on-the-spot path already takes any downloadable media.
+- Worth knowing: tapping "Transcript" on a long video that the server has not transcribed makes it
+  download and transcribe the whole file on the spot, so that can take a while (the chip shows
+  "Transcribing now…"). The limits are the voice ones, unchanged: the server gives the download
+  3 minutes and the app waits 4 minutes for the answer, then shows the error with **Retry** (the
+  server stores a result once it finishes, so a retry after that is a quick lookup).
+- Tests: `ChagaiTranscribeTranslateActionsTest` (features/messages/impl).
+
 ## Parity table
 
 | Feature | Cinny (web) | Matrix Chat (this fork) |
@@ -67,6 +87,8 @@ read → change → write and keeps keys it does not know.
 
 ## Test
 
+0. (chagai.29) Open a chat with a video message → "Transcript" (or the transcript itself) is under
+   it; long-press the video → **Show transcript**.
 1. Open a chat with a voice message older than a minute → its transcript is under it with
    "From automatic transcription · large-v3 …". Tap **Translate** under it → English (or ⌄ → Italian).
 2. Long-press an Italian text message → **Translate** → the English translation appears under it.
