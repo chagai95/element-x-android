@@ -1,12 +1,12 @@
-# In progress: clear notifications when a chat is read elsewhere
+# In progress: transcripts for video messages
 
-Branch: `chagai/fix/clear-notifications-when-a-chat-is-read-elsewhere`
-Started: 2026-11-21
+Branch: `chagai/feat/transcripts-for-video-messages`
+Started: 2026-12-05
 
 ## What it should do
 
-- clear notifications when a chat is read elsewhere
+- transcripts for video messages
 
 ## Changelog entry (paste into ./release.sh --notes)
 
-clear notifications when a chat is read elsewhere
+transcripts for video messages
