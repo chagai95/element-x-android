@@ -20,6 +20,8 @@
     <string name="incoming_ring_action_dismiss">Dismiss</string>
     <string name="incoming_ring_action_open_chat">Open the chat instead</string>
     <string name="incoming_ring_swipe_hint">Swipe to %1$s</string>
+    <string name="incoming_ring_unlock_to">Unlock to %1$s</string>
+    <string name="incoming_ring_unlock_chat_action">open the chat</string>
     <string name="incoming_ring_stops_in">Stops ringing in %1$d s</string>
     <string name="incoming_ring_app_missing">%1$s isn\'t installed on this phone</string>
     <string name="incoming_ring_missed_title">Missed: %1$s</string>

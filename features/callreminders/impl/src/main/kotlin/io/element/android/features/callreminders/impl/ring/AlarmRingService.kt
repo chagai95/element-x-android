@@ -119,6 +119,8 @@ class AlarmRingService : Service() {
                     stopSelf()
                 }
             }
+            ACTION_PAUSE_INCOMING -> pauseIncoming()
+            ACTION_RESUME_INCOMING -> resumeIncoming()
             ACTION_STOP -> {
                 stopEverything()
                 stopForegroundCompat(removeNotification = true)
@@ -272,6 +274,42 @@ class AlarmRingService : Service() {
             },
             ringMillis,
         )
+    }
+
+    /**
+     * "Open …" was tapped on a locked phone and the lock screen is up: stop the noise so he can
+     * unlock in peace, and keep everything else — the foreground notification, the wake lock and
+     * above all the 40-second limit, which goes on counting (see IncomingRingUnlock).
+     */
+    private fun pauseIncoming() {
+        if (ringingIncoming == null) {
+            // Nothing of ours is ringing (the fallback notification rings by itself). A service
+            // started only to hear this must not linger — unless a reminder is ringing in it.
+            if (ringingReminderId == null) stopSelf()
+            return
+        }
+        runCatching { player?.stop() }
+        runCatching { player?.release() }
+        player = null
+        runCatching { vibrator?.cancel() }
+        vibrator = null
+        restoreVolume()
+        abandonFocus()
+        IncomingRinger.trace("sound-paused", ringingIncoming ?: return)
+    }
+
+    /** The unlock was cancelled: ring again for whatever is left of the 40 seconds. */
+    private fun resumeIncoming() {
+        val ring = ringingIncoming ?: run {
+            if (ringingReminderId == null) stopSelf()
+            return
+        }
+        if (player != null) return
+        val settings = CallReminderSettings.get(this)
+        val asPhoneCall = ring.kind == IncomingRing.Kind.BridgedCall
+        startAudio(settings, gentle = false, asPhoneCall = asPhoneCall, fadeIn = false)
+        startVibration(settings, gentle = false, asPhoneCall = asPhoneCall)
+        IncomingRinger.trace("sound-resumed", ring)
     }
 
     // ----------------------------------------------------------------------------------------
@@ -569,6 +607,8 @@ class AlarmRingService : Service() {
         private const val ACTION_SILENCE = "io.element.android.features.callreminders.ring.SILENCE"
         private const val ACTION_START_INCOMING = "io.element.android.features.callreminders.ring.START_INCOMING"
         private const val ACTION_STOP_INCOMING = "io.element.android.features.callreminders.ring.STOP_INCOMING"
+        private const val ACTION_PAUSE_INCOMING = "io.element.android.features.callreminders.ring.PAUSE_INCOMING"
+        private const val ACTION_RESUME_INCOMING = "io.element.android.features.callreminders.ring.RESUME_INCOMING"
         private const val EXTRA_REMINDER_ID = "reminder_id"
         private const val EXTRA_GENTLE = "gentle"
         private const val WAKE_LOCK_TAG = "MatrixChat:callReminderRing"
@@ -632,6 +672,12 @@ class AlarmRingService : Service() {
 
         /** Stop a "ring like a call" — and only that; a ringing reminder is left alone. */
         fun stopIncoming(context: Context) = send(context, ACTION_STOP_INCOMING)
+
+        /** Silence a "ring like a call" while the lock screen is up; the ring and its time limit go on. */
+        fun pauseIncoming(context: Context) = send(context, ACTION_PAUSE_INCOMING)
+
+        /** Undo [pauseIncoming]: the tone again, for what is left of the ring. */
+        fun resumeIncoming(context: Context) = send(context, ACTION_RESUME_INCOMING)
 
         /** Stop ringing and take the alarm down. */
         fun stop(context: Context) = send(context, ACTION_STOP)

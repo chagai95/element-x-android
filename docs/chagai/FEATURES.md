@@ -99,6 +99,14 @@ Messenger, Instagram, LinkedIn, Teams — opening the caller's chat where possib
 the phone's ringtone; switch in Call reminders → Settings. Implemented in
 `features/callreminders/impl/incoming`.
 
+**On a locked phone (chagai.30):** swiping or tapping **Open …** (or **Open the chat instead**)
+no longer ends the call. The call screen stays, goes quiet and says **Unlock to open WhatsApp**
+(or "open link", "open call", "open the chat") while the phone asks for the unlock. Unlock and it
+opens, and only then is the call ended and the chat marked read. Back out of the unlock and the
+call rings on for what is left of its 40 seconds; let them run out and the usual "Missed"
+notification appears, chat still unread. Dismiss is unchanged. With the phone unlocked nothing
+changed.
+
 **Instagram links:** a notification whose message contains an Instagram reel/post/story link
 (also a link forwarded into any other chat) gets an **Open link** button next to Mark as read and
 Quick reply. It opens the link in the Instagram app (or the browser), marks the chat read and
