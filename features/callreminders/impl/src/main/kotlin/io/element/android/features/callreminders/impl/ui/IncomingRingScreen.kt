@@ -98,6 +98,12 @@ fun IncomingRingScreen(
     onDismiss: () -> Unit,
     onOpenChat: () -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * Non-null while "Open …" was tapped on a locked phone and the unlock is awaited ("Unlock to
+     * open WhatsApp"): shown in place of the swipe track. The buttons stay — the green one asks for
+     * the unlock again, Dismiss still dismisses.
+     */
+    unlockLabel: String? = null,
 ) {
     var secondsLeft by remember { mutableIntStateOf(RoomRingModes.RING_SECONDS) }
     LaunchedEffect(Unit) {
@@ -153,7 +159,10 @@ fun IncomingRingScreen(
             )
             Spacer(Modifier.weight(1f))
 
-            if (primaryLabel != null) {
+            if (unlockLabel != null) {
+                WaitingForUnlock(unlockLabel)
+                Spacer(Modifier.height(28.dp))
+            } else if (primaryLabel != null) {
                 SwipeToAnswer(
                     label = stringResource(R.string.incoming_ring_swipe_hint, primaryLabel),
                     icon = primaryIcon(ring),
@@ -342,6 +351,37 @@ private fun SwipeToAnswer(
         ) {
             Icon(imageVector = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
         }
+    }
+}
+
+/**
+ * Takes the place of the swipe track while the phone is being unlocked: same size and place, so
+ * nothing jumps, and no thumb, so it does not look like something still to be swiped. When the
+ * unlock is cancelled the swipe track comes back, its thumb at the start again.
+ */
+@Composable
+private fun WaitingForUnlock(label: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .widthIn(max = 440.dp)
+            .height(TRACK_HEIGHT)
+            .clip(RoundedCornerShape(50))
+            .background(CallGreen.copy(alpha = 0.28f))
+            .padding(horizontal = 20.dp)
+            .semantics { contentDescription = label },
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(imageVector = CompoundIcons.LockSolid(), contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.size(12.dp))
+        Text(
+            text = label,
+            style = ElementTheme.typography.fontBodyLgMedium,
+            color = Color.White,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

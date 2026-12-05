@@ -17,6 +17,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.getSystemService
@@ -66,6 +69,17 @@ object IncomingRinger {
 
     private val _state = MutableStateFlow<State>(State.Idle)
     val state: StateFlow<State> = _state.asStateFlow()
+
+    /**
+     * Set while "Open …" was tapped on a locked phone and the lock screen has not answered yet (see
+     * [IncomingRingUnlock]). The ring itself stays [State.Ringing] all the while, so nothing that
+     * reads [state] — the 40-second limit, follow-ups, the call screen closing on [State.Ended] —
+     * behaves any differently; the call screen only shows "Unlock to open …" and the tone pauses.
+     */
+    private val _unlockWait = MutableStateFlow<IncomingRingUnlock.Wait?>(null)
+    val unlockWait: StateFlow<IncomingRingUnlock.Wait?> = _unlockWait.asStateFlow()
+    private var nextUnlockToken = 1L
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
 
     // -------------------------------------------------------------------------------------------
     // start / stop
@@ -207,6 +221,8 @@ object IncomingRinger {
             return
         }
         synchronized(this) { absorbed.clear() }
+        // A new ring replaces whatever was ringing, and with it a wait for that ring's unlock.
+        if (_unlockWait.value?.duringRing == true) _unlockWait.value = null
         _state.value = State.Ringing(ring)
         trace("decided", ring)
         if (AlarmRingService.ringIncoming(context, ring)) {
@@ -277,6 +293,9 @@ object IncomingRinger {
         AlarmRingService.stopIncoming(context)
         NotificationManagerCompat.from(context).cancel(RING_NOTIFICATION_ID)
         synchronized(this) { absorbed.clear() }
+        // Only a wait that belongs to a ring ends with it; one from the Missed notification has
+        // no ring and is not this stop's business.
+        if (_unlockWait.value?.duringRing == true) _unlockWait.value = null
         _state.value = ringing?.let { State.Ended(it.id) } ?: State.Idle
     }
 
@@ -285,6 +304,9 @@ object IncomingRinger {
         NotificationManagerCompat.from(context).cancel(RING_NOTIFICATION_ID)
         showMissed(context, ring)
         synchronized(this) { absorbed.clear() }
+        // Ran out while the lock screen was up: the wait is over, a late unlock opens nothing
+        // (the Missed notification just posted has the same "Open …" button).
+        if (_unlockWait.value?.duringRing == true) _unlockWait.value = null
         _state.value = State.Ended(ring.id)
     }
 
@@ -320,16 +342,149 @@ object IncomingRinger {
     // -------------------------------------------------------------------------------------------
 
     /**
-     * Opens the link (or the bridged app) and stops ringing. Over the lock screen the keyguard is
-     * asked to go away first, so the browser does not open behind it, invisible.
+     * "Open WhatsApp" / "Open link" / "Open call": the swipe, the green button, and the same
+     * button on the ring and Missed notifications.
+     *
+     * Phone not locked: stop the ring, mark the chat read, open — at once, as always.
+     * Phone locked: see [IncomingRingUnlock] — nothing is stopped until it is really unlocked.
+     *
+     * [onDone] is called when the call screen should close; while waiting for the unlock, and when
+     * the unlock is cancelled during a ring, it is not called.
      */
-    fun performPrimary(activity: Activity, ring: IncomingRing, onDone: () -> Unit) {
-        stopIfCurrent(activity, ring)
-        NotificationManagerCompat.from(activity).cancel(missedNotificationId(ring))
+    fun performPrimary(activity: Activity, ring: IncomingRing, onDone: () -> Unit) =
+        perform(activity, ring, IncomingRingUnlock.Target.Primary, onDone)
+
+    /** "Open the chat instead": the same, for the chat in this app. */
+    fun openChat(activity: Activity, ring: IncomingRing, onDone: () -> Unit) =
+        perform(activity, ring, IncomingRingUnlock.Target.Chat, onDone)
+
+    private fun perform(activity: Activity, ring: IncomingRing, target: IncomingRingUnlock.Target, onDone: () -> Unit) {
+        val keyguard = activity.getSystemService<KeyguardManager>()
+        val tap = IncomingRingUnlock.onTap(
+            locked = keyguard?.isKeyguardLocked == true,
+            canAskToUnlock = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O,
+            hasTarget = target == IncomingRingUnlock.Target.Chat || primaryIntent(activity, ring) != null,
+        )
+        if (tap == IncomingRingUnlock.Tap.Proceed || keyguard == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            // Exactly what these buttons did before there was an unlock-first flow.
+            when (target) {
+                IncomingRingUnlock.Target.Primary -> {
+                    endAsHandled(activity, ring)
+                    launchPrimary(activity, ring)
+                }
+                IncomingRingUnlock.Target.Chat -> {
+                    stop(activity)
+                    launchChat(activity, ring)
+                }
+            }
+            onDone()
+            return
+        }
+
+        // Locked. Keep the ring, its notification and the unread chat; only the tone pauses.
+        val wait = IncomingRingUnlock.Wait(
+            ringId = ring.id,
+            target = target,
+            token = nextUnlockToken++,
+            duringRing = current(ring.id) != null,
+        )
+        _unlockWait.value = wait
+        if (wait.duringRing) AlarmRingService.pauseIncoming(activity)
+        trace("unlock-wait", ring, "target=${target.name} duringRing=${wait.duringRing}")
+        val answer = { outcome: IncomingRingUnlock.Outcome -> resolveUnlock(activity, ring, wait.token, outcome, onDone) }
+        runCatching {
+            keyguard.requestDismissKeyguard(
+                activity,
+                object : KeyguardManager.KeyguardDismissCallback() {
+                    override fun onDismissSucceeded() = answer(IncomingRingUnlock.Outcome.Succeeded)
+                    override fun onDismissCancelled() = answer(IncomingRingUnlock.Outcome.Cancelled)
+                    override fun onDismissError() = answer(IncomingRingUnlock.Outcome.Error)
+                },
+            )
+        }.onFailure {
+            Timber.tag(TAG).w(it, "The lock screen could not be asked to go away")
+            answer(IncomingRingUnlock.Outcome.Error)
+            return
+        }
+        watchUnlock(activity, keyguard, ring, wait, onDone)
+    }
+
+    /**
+     * A second pair of eyes on the lock screen while a request is waiting. Some Android skins are
+     * not reliable about calling the dismiss callback, so the lock state is also looked at
+     * directly: unlocked → open; the call screen gone → as if cancelled; and a request with no ring
+     * behind it gives up after [IncomingRingUnlock.NO_RING_WAIT_MILLIS]. Whichever of this and the
+     * callback answers first wins; the other finds nothing waiting.
+     */
+    private fun watchUnlock(activity: Activity, keyguard: KeyguardManager, ring: IncomingRing, wait: IncomingRingUnlock.Wait, onDone: () -> Unit) {
+        val startedAt = SystemClock.elapsedRealtime()
+        val check = object : Runnable {
+            override fun run() {
+                if (_unlockWait.value?.token != wait.token) return
+                val outcome = when {
+                    !keyguard.isKeyguardLocked -> IncomingRingUnlock.Outcome.Succeeded
+                    activity.isFinishing || activity.isDestroyed -> IncomingRingUnlock.Outcome.Cancelled
+                    !wait.duringRing && SystemClock.elapsedRealtime() - startedAt > IncomingRingUnlock.NO_RING_WAIT_MILLIS ->
+                        IncomingRingUnlock.Outcome.Cancelled
+                    else -> null
+                }
+                if (outcome != null) {
+                    resolveUnlock(activity, ring, wait.token, outcome, onDone)
+                } else {
+                    mainHandler.postDelayed(this, IncomingRingUnlock.POLL_MILLIS)
+                }
+            }
+        }
+        mainHandler.postDelayed(check, IncomingRingUnlock.POLL_MILLIS)
+    }
+
+    /** The lock screen's answer to request [token] (always on the main thread). */
+    private fun resolveUnlock(activity: Activity, asked: IncomingRing, token: Long, outcome: IncomingRingUnlock.Outcome, onDone: () -> Unit) {
+        val pending = _unlockWait.value
+        // An early ring may have been filled in while the lock screen was up: act on the latest.
+        val going = current(asked.id)
+        val ring = going ?: asked
+        val resolution = IncomingRingUnlock.resolve(
+            pending = pending,
+            token = token,
+            outcome = outcome,
+            lockedNow = activity.getSystemService<KeyguardManager>()?.isKeyguardLocked == true,
+            ringGoing = going != null,
+        )
+        if (pending?.token == token) _unlockWait.value = null
+        trace("unlock-${outcome.name.lowercase()}", ring, "then=${resolution::class.simpleName}")
+        when (resolution) {
+            is IncomingRingUnlock.Resolution.Open -> {
+                // Open first, from the call screen that is still up; only then take the ring down.
+                when (resolution.target) {
+                    IncomingRingUnlock.Target.Primary -> {
+                        launchPrimary(activity, ring)
+                        endAsHandled(activity, ring)
+                    }
+                    IncomingRingUnlock.Target.Chat -> {
+                        launchChat(activity, ring)
+                        stopIfCurrent(activity, ring)
+                    }
+                }
+                onDone()
+            }
+            IncomingRingUnlock.Resolution.ResumeRinging -> AlarmRingService.resumeIncoming(activity)
+            IncomingRingUnlock.Resolution.Close -> onDone()
+            IncomingRingUnlock.Resolution.Nothing -> Unit
+        }
+    }
+
+    /** He answered: stop the ring, take the notifications away, mark the chat read. */
+    private fun endAsHandled(context: Context, ring: IncomingRing) {
+        stopIfCurrent(context, ring)
+        NotificationManagerCompat.from(context).cancel(missedNotificationId(ring))
         noteHandled(ring)
         // Fork: opening the link also marks the chat read (a fire-and-forget broadcast, so the
         // link opens just as fast).
-        MarkChatRead.send(activity, ring)
+        MarkChatRead.send(context, ring)
+    }
+
+    private fun launchPrimary(activity: Activity, ring: IncomingRing) {
         val launch = primaryIntent(activity, ring)
         if (launch == null) {
             if (ring.bridge != null) {
@@ -339,32 +494,35 @@ object IncomingRinger {
                     android.widget.Toast.LENGTH_LONG,
                 ).show()
             }
-            onDone()
             return
         }
-        val go = {
-            runCatching { activity.startActivity(launch) }
-                .recoverCatching {
-                    // The deep link / Jitsi app refused after all: the app itself, or the browser.
-                    fallbackIntent(activity, ring)?.let(activity::startActivity) ?: throw it
-                }
-                .onSuccess { Timber.tag(TAG).i("Open: %s %s", launch.`package` ?: "browser", launch.data?.scheme ?: "launch") }
-                .onFailure { Timber.tag(TAG).w(it, "Nothing could open %s", launch) }
-            onDone()
-        }
-        val keyguard = activity.getSystemService<KeyguardManager>()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && keyguard?.isKeyguardLocked == true) {
-            keyguard.requestDismissKeyguard(
-                activity,
-                object : KeyguardManager.KeyguardDismissCallback() {
-                    override fun onDismissSucceeded() = go()
-                    override fun onDismissCancelled() = onDone()
-                    override fun onDismissError() = go()
-                },
-            )
-        } else {
-            go()
-        }
+        runCatching { activity.startActivity(launch) }
+            .recoverCatching {
+                // The deep link / Jitsi app refused after all: the app itself, or the browser.
+                fallbackIntent(activity, ring)?.let(activity::startActivity) ?: throw it
+            }
+            .onSuccess { Timber.tag(TAG).i("Open: %s %s", launch.`package` ?: "browser", launch.data?.scheme ?: "launch") }
+            .onFailure { Timber.tag(TAG).w(it, "Nothing could open %s", launch) }
+    }
+
+    private fun launchChat(activity: Activity, ring: IncomingRing) {
+        runCatching { activity.startActivity(chatIntent(activity, ring)) }
+            .onFailure { Timber.tag(TAG).w(it, "Could not open the chat") }
+    }
+
+    /** The chat of [ring] in this app. */
+    fun chatIntent(context: Context, ring: IncomingRing): Intent =
+        Intent(Intent.ACTION_VIEW, Uri.parse("matrixchat://open/${Uri.encode(ring.sessionId)}/${Uri.encode(ring.roomId)}"))
+            .setPackage(context.packageName)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    /** What the call screen shows instead of "Swipe to …" while waiting: "Unlock to open WhatsApp". */
+    fun unlockLabel(context: Context, ring: IncomingRing, wait: IncomingRingUnlock.Wait): String {
+        val action = when (wait.target) {
+            IncomingRingUnlock.Target.Primary -> primaryLabel(context, ring)
+            IncomingRingUnlock.Target.Chat -> null
+        } ?: context.getString(R.string.incoming_ring_unlock_chat_action)
+        return context.getString(R.string.incoming_ring_unlock_to, IncomingRingUnlock.inSentence(action))
     }
 
     /**
@@ -541,9 +699,7 @@ object IncomingRinger {
     fun openChatIntent(context: Context, ring: IncomingRing): PendingIntent = PendingIntent.getActivity(
         context,
         ring.id.hashCode() + 3,
-        Intent(Intent.ACTION_VIEW, Uri.parse("matrixchat://open/${Uri.encode(ring.sessionId)}/${Uri.encode(ring.roomId)}"))
-            .setPackage(context.packageName)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        chatIntent(context, ring),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 

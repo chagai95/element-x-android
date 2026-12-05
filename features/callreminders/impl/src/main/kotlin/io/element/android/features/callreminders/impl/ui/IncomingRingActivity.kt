@@ -29,6 +29,10 @@ import timber.log.Timber
  * The incoming-call screen for a "ring like a call": over the lock screen, screen on, one swipe
  * (or one button) to open the link or the bridged app, one button to dismiss. It closes itself
  * when the ring ends for any other reason — the 40-second timeout, the notification's Dismiss.
+ *
+ * On a locked phone "Open …" does not end the ring: this screen stays up, silent, showing "Unlock
+ * to open …", until the phone is unlocked (then it opens and closes) or the unlock is cancelled
+ * (then it rings on). See [io.element.android.features.callreminders.impl.incoming.IncomingRingUnlock].
  */
 class IncomingRingActivity : AppCompatActivity() {
     private var ring: IncomingRing? = null
@@ -62,21 +66,20 @@ class IncomingRingActivity : AppCompatActivity() {
                 // fetched: always show the latest version of this ring.
                 val shown = (state as? IncomingRinger.State.Ringing)?.ring?.takeIf { it.id == opened.id } ?: opened
                 LaunchedEffect(shown) { ring = shown }
+                val unlockWait by IncomingRinger.unlockWait.collectAsState()
+                val waiting = unlockWait?.takeIf { it.ringId == opened.id }
                 IncomingRingScreen(
                     title = IncomingRinger.title(this, shown),
                     subtitle = IncomingRinger.subtitle(this, shown),
                     ring = shown,
                     primaryLabel = IncomingRinger.primaryLabel(this, shown),
+                    unlockLabel = waiting?.let { IncomingRinger.unlockLabel(this, shown, it) },
                     onPrimary = { IncomingRinger.performPrimary(this, shown) { finish() } },
                     onDismiss = {
                         IncomingRinger.dismiss(this, shown)
                         finish()
                     },
-                    onOpenChat = {
-                        IncomingRinger.stop(this)
-                        openChat(shown)
-                        finish()
-                    },
+                    onOpenChat = { IncomingRinger.openChat(this, shown) { finish() } },
                 )
             }
         }
@@ -89,12 +92,6 @@ class IncomingRingActivity : AppCompatActivity() {
             return true
         }
         return super.onKeyDown(keyCode, event)
-    }
-
-    private fun openChat(ring: IncomingRing) {
-        val uri = Uri.parse("matrixchat://open/${Uri.encode(ring.sessionId)}/${Uri.encode(ring.roomId)}")
-        runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage(packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            .onFailure { Timber.w(it, "Could not open the chat") }
     }
 
     private fun showOverLockScreen() {
