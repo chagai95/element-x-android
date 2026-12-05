@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.30 — 2026-12-05
+
+- Call screen on a locked phone: Open WhatsApp / Open link (tap or swipe) and Open the chat now keep the call on screen, quiet, with "Unlock to open …", and open as soon as you unlock. Cancel the unlock and it rings on; nothing is marked read or lost until it has really opened.
+
 ## 26.09.4-chagai.29 — 2026-12-05
 
 - Video messages now get a transcript, exactly like voice messages: the Transcript line under the video (shown by itself when automatic transcripts are on), long-press Show transcript, and tap to transcribe when there is none yet. Any video, no length limit.
