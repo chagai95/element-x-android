@@ -155,6 +155,9 @@ offline argos for text — nothing goes to a cloud service, nothing is posted to
   automatically, so no 🎤 reaction and no tap are needed. When there is none yet, tap
   **Transcript** (or long-press → **Show transcript**) and the server transcribes it on the spot.
   Copy it, translate it, hide it.
+- **Video messages** get the very same thing since chagai.29 — transcript line under the video,
+  long-press → **Show transcript**, tap to transcribe when there is none yet. Any video, no length
+  limit.
 - **Text messages** have a small **Translate ⌄** line (tap = his language, ⌄ = another one), and
   long-press → **Translate**.
 - **Auto-translate** every chat or just one (room details → Translation), with its own language —
