@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.29 — 2026-12-05
+
+- Video messages now get a transcript, exactly like voice messages: the Transcript line under the video (shown by itself when automatic transcripts are on), long-press Show transcript, and tap to transcribe when there is none yet. Any video, no length limit.
+
 ## 26.09.4-chagai.28 — 2026-11-26
 
 - Muted chats no longer show in the main chat list (nor under Unread, People or Rooms). They are all under the new Muted button next to Favorites, and search finds them as before. Mute a chat and it leaves the list; unmute it and it is back.
