@@ -180,6 +180,10 @@ offline argos for text — nothing goes to a cloud service, nothing is posted to
   long-press → **Translate**.
 - **Auto-translate** every chat or just one (room details → Translation), with its own language —
   the same switches as in Cinny, shared through his account.
+- **In the notification too** (chagai.32): a voice (audio, video) message still notifies at once as
+  "Voice message"; when the server has the transcript, usually within a minute or two, the same
+  notification quietly becomes "🎤 the text" — no second sound, expandable for a long one, never
+  brought back once dismissed or read. Switch: "Show transcripts in notifications" (default on).
 - **Settings → Transcription & translation**: show transcripts automatically, language for new
   transcriptions, translate into, auto-translate everywhere, the "Translate" line on/off, check the
   connection, clear the saved results.

@@ -90,6 +90,8 @@ dependencies {
     implementation(projects.features.call.api)
     implementation(projects.features.enterprise.api)
     implementation(projects.features.lockscreen.api)
+    // Fork (Matrix Chat, chagai.32): the transcript of a voice message in its notification.
+    implementation(projects.features.transcribetranslate.api)
     implementation(projects.libraries.featureflag.api)
     api(projects.libraries.pushproviders.api)
     api(projects.libraries.pushstore.api)

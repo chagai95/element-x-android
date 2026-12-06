@@ -90,6 +90,12 @@ internal fun TranscribeTranslateSettingsScreen(onBack: () -> Unit) {
                 trailingContent = ListItemContent.Switch(checked = prefs.autoShowTranscripts),
                 onClick = { settings.update { it.copy(autoShowTranscripts = !it.autoShowTranscripts) } },
             )
+            ListItem(
+                content = { Text(stringResource(R.string.chagai_tt_settings_notifications)) },
+                supportingContent = { Text(stringResource(R.string.chagai_tt_settings_notifications_description)) },
+                trailingContent = ListItemContent.Switch(checked = prefs.notificationTranscripts),
+                onClick = { settings.update { it.copy(notificationTranscripts = !it.notificationTranscripts) } },
+            )
             LanguageRow(
                 title = stringResource(R.string.chagai_tt_settings_transcribe_language),
                 description = stringResource(R.string.chagai_tt_settings_transcribe_language_description),
