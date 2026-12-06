@@ -46,6 +46,7 @@ import io.element.android.features.home.impl.model.RoomListRoomSummary
 import io.element.android.features.home.impl.model.RoomListRoomSummaryPreviewParam
 import io.element.android.features.home.impl.model.RoomSummaryDisplayType
 import io.element.android.features.home.impl.roomlist.RoomListEvent
+import io.element.android.features.transcribetranslate.api.chatlist.chatListPreviewWithTranscript
 import io.element.android.libraries.core.extensions.orEmpty
 import io.element.android.libraries.core.extensions.toSafeLength
 import io.element.android.libraries.designsystem.atomic.atoms.UnreadIndicatorAtom
@@ -326,7 +327,8 @@ private fun MessagePreviewAndIndicatorRow(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                 }
-                val messagePreview = room.latestEvent.content()
+                // Fork (chagai.33): "🎤 the transcript" instead of "Voice message" when there is one.
+                val messagePreview = chatListPreviewWithTranscript(room.chagaiVoice, room.latestEvent.content())
                 val annotatedMessagePreview = messagePreview as? AnnotatedString ?: AnnotatedString(text = messagePreview.orEmpty().toString())
                 Text(
                     modifier = Modifier

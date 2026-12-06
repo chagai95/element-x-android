@@ -22,6 +22,7 @@ import dev.zacsweers.metro.AssistedInject
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.binding
 import io.element.android.features.transcribetranslate.api.TtApi
+import io.element.android.features.transcribetranslate.api.TtRepository
 import io.element.android.features.transcribetranslate.api.TtSettings
 import io.element.android.libraries.di.annotations.ApplicationContext
 import io.element.android.libraries.matrix.api.notification.NotificationContent
@@ -68,7 +69,8 @@ class VoiceTranscriptWorker(
             notificationDisplayer = notificationDisplayer,
             enabled = { TtSettings.get(context).state.value.notificationTranscripts },
             // Lookup only: the server transcribes by itself, a notification never makes it.
-            lookup = { api.storedTranscript(it.roomId, it.eventId) },
+            // chagai.33: what it gets also goes into the shared transcript cache (chat list, timeline).
+            lookup = { job -> api.storedTranscript(job.roomId, job.eventId).also { TtRepository.rememberTranscript(context, job.eventId, it) } },
         )
         return when (updater.attempt(job, tryNumber = runAttemptCount + 1)) {
             Next.Retry -> Result.retry()
