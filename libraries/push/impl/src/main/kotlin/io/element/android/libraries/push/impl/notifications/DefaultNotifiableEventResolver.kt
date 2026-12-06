@@ -56,6 +56,7 @@ import io.element.android.libraries.push.impl.R
 import io.element.android.libraries.push.impl.db.PushRequest
 import io.element.android.libraries.push.impl.notifications.chagai.NotificationText
 import io.element.android.libraries.push.impl.notifications.chagai.SilentEvents
+import io.element.android.libraries.push.impl.notifications.chagai.alsoFetchTranscript
 import io.element.android.libraries.push.impl.notifications.chagai.withLinkFrom
 import io.element.android.libraries.push.impl.notifications.model.InviteNotifiableEvent
 import io.element.android.libraries.push.impl.notifications.model.NotifiableMessageEvent
@@ -207,7 +208,8 @@ class DefaultNotifiableEventResolver(
                     senderAvatarPath = senderAvatarUrl,
                     hasMentionOrReply = hasMention,
                 )
-                ResolvedPushEvent.Event(notifiableMessageEvent.withLinkFrom(content)) // fork: keep the link
+                // fork: keep the link; a voice message's transcript is fetched for its notification later
+                ResolvedPushEvent.Event(notifiableMessageEvent.withLinkFrom(content).alsoFetchTranscript(context, content))
             }
             is NotificationContent.Invite -> {
                 val senderDisambiguatedDisplayName = getDisambiguatedDisplayName(content.senderId)

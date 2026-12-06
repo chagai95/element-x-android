@@ -3,6 +3,55 @@
 Matrix Chat now shows the transcripts and translations his Cinny web client shows, from the same
 two services on his own server. Nothing is posted to any chat; nothing goes to a cloud service.
 
+## The transcript in the notification (chagai.32)
+
+A notification for a **voice message** used to say only "Voice message". Now it still appears at
+once, exactly as before, and a little later the same notification quietly changes to
+**"🎤 the transcript"** (no second sound, vibration or pop-up). Pull it down to read a long one.
+
+| | |
+|---|---|
+| Which messages | voice, audio and video messages (the same three the timeline transcribes). Marker 🎤 for voice/audio, 🎥 for video. A caption the sender wrote stays, with the transcript on the line under it; the "Voice message" label or a bare file name is replaced. |
+| Where the text comes from | `GET /apptranscribe/transcript?event_id&room_id` — **lookup only**. The notification never asks the server to transcribe (the server does that by itself, usually within 20–90 s). No server change. |
+| When it looks | six times: about **15, 30, 60, 105, 165 and 240 s** after the notification (one WorkManager job per message, first run after 15 s, then WorkManager's linear backoff of 15 s; any network). A draft (`improving`) is shown at once and replaced by the final text on a later look. |
+| When it stops | final text shown · nothing after the 6th look (notification stays "Voice message") · the notification is gone · the server says it will never transcribe that chat (`skipped`) · the server refuses the request (400/401/403/404) · the switch is off. |
+| Never re-posted | before asking the server, and again right before changing anything, the app checks that this chat's notification is still on the phone **and still holds this message**. Dismissed, read (here or elsewhere), chat opened, app locked with a PIN → nothing is asked and nothing is posted. |
+| Grouping, buttons | only the text of that one message line is replaced; the builder is recovered from the notification on the phone, so the other messages, the chat grouping, **Mark as read**, **Quick reply**, **Open link**, the tap/swipe intents stay. Ring / call notifications are never touched (they are not chat-message notifications). |
+| Lock screen | it is the same line of the same notification, so it is shown or hidden exactly like a text message (Android's lock-screen setting; with the app's PIN lock there is only the "N new messages" notification and no transcript). |
+| Length | up to 1000 characters, then "…" (line breaks become spaces). Android's messaging-style notification shows one line collapsed and the whole text when expanded. |
+| Switch | Settings → Transcription & translation → **Show transcripts in notifications** (default on). Independent of "Show transcripts automatically", which is about the chat only. |
+| Only his server | only for an account on chagai.website; the token of any other account is never sent. |
+
+**Log** (in the PUSHTRACE family, the text itself is never logged, only its length):
+`PUSHTRACE kind=transcript step=<scheduled|skipped|try|shown|stopped> event=$… room=!… …`
+
+| step | meaning |
+|---|---|
+| `scheduled type=voice firstTryIn=15s` | a voice/audio/video message became a notification; look-ups are queued |
+| `skipped reason=…` | not queued: switched off, or the account is not on chagai.website |
+| `try n=2 answer=pending next=retry` | one look: the server's answer (`none`, `pending`, `improving`, `http-500`, `error:…`, `notification not there yet`) |
+| `shown n=3 chars=212 status=done posted=true` | the notification line was rewritten |
+| `stopped n=6 reason="no transcript in time" transcriptShown=false` | the end. A **warning** when no transcript was shown for a reason that is not normal (no transcript in time, server not reachable, refused); "notification gone", "switched off", "final transcript" are info |
+
+A missing transcript, read from the log: no `scheduled` line → the message was not a voice/audio/
+video message or the push never became a notification; `scheduled` but no `try` → Android did not
+run the background job (Doze, the phone's battery manager); `try … answer=none/pending` up to n=6 →
+the server had no transcript within 4 minutes (look at the server's transcription); `stopped
+reason="notification gone"` → it was dismissed/read first.
+
+**Code** (all fork files, `libraries/push/impl/.../notifications/chagai/`): `VoiceTranscriptRules.kt`
+(every decision, no Android), `VoiceTranscriptNotification.kt` (rewrites one line),
+`VoiceTranscriptUpdater.kt` (one look), `VoiceTranscriptWorker.kt` (WorkManager + the hook),
+`VoiceTranscriptTrace.kt`. Upstream files touched: `DefaultNotifiableEventResolver.kt` (one call,
+`.alsoFetchTranscript(context, content)`) and `libraries/push/impl/build.gradle.kts` (+1 dependency).
+Tests: `VoiceTranscriptRulesTest`, `VoiceTranscriptNotificationTest`.
+
+**Not tested on a phone.** Known limits: Android may run the look-ups late (Doze; Xiaomi's and
+realme's battery managers) — the app must be allowed to run in the background ("no restrictions",
+Autostart), the same condition as for calls; a late look still updates the notification if it is
+still there. A message that arrives in the same few milliseconds in which the line is rewritten
+could be overwritten by the rewrite (it reappears with the next message of that chat).
+
 ## Video messages too (chagai.29)
 
 Since chagai.29 a **video message** gets exactly what a voice message gets: the "Transcript" line
@@ -82,11 +131,15 @@ read → change → write and keeps keys it does not know.
 | HTTP client, caches, settings, hook | `features/transcribetranslate/api/.../{TtApi,TtRepository,TtSettings,TtHook}.kt` |
 | UI under messages, room details section | `features/transcribetranslate/api/.../ui/*` |
 | Session observer, Settings screen | `features/transcribetranslate/impl/*` |
+| Transcript in the notification (chagai.32) | `libraries/push/impl/.../notifications/chagai/VoiceTranscript*.kt` (hook: `DefaultNotifiableEventResolver`) |
 | Timeline hook | `features/messages/impl/.../timeline/components/chagai/TranscribeTranslateUnderBubble.kt` (called once from `TimelineItemEventRow`) |
 | Long-press actions | `features/messages/impl/.../actionlist/ChagaiTranscribeTranslateActions.kt` |
 
 ## Test
 
+00. (chagai.32) Have someone send a voice message while the chat is not open → "Voice message"
+   notification as before → within a minute or two it reads "🎤 …" without a new sound; pull it
+   down for the whole text; Mark as read / Quick reply still there.
 0. (chagai.29) Open a chat with a video message → "Transcript" (or the transcript itself) is under
    it; long-press the video → **Show transcript**.
 1. Open a chat with a voice message older than a minute → its transcript is under it with
