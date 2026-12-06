@@ -9,6 +9,7 @@
 package io.element.android.features.home.impl.datasource
 
 import dev.zacsweers.metro.Inject
+import io.element.android.features.home.impl.chagai.chatListVoice
 import io.element.android.features.home.impl.model.LatestEvent
 import io.element.android.features.home.impl.model.RoomListRoomSummary
 import io.element.android.features.home.impl.model.RoomSummaryDisplayType
@@ -79,6 +80,8 @@ class RoomListRoomSummaryFactory(
             isTombstoned = roomInfo.successorRoom != null,
             isSpace = roomInfo.isSpace,
             dmUserStatus = roomInfo.dmUserStatus(),
+            // Fork (chagai.33): the transcript of a voice message in the chat list.
+            chagaiVoice = roomSummary.chatListVoice(roomLatestEventFormatter, roomInfo.hasOnlyTwoMembers()),
         )
     }
 

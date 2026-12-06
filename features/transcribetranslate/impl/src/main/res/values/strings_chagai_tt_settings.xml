@@ -13,6 +13,8 @@
     <string name="chagai_tt_settings_auto_show_description">When your server has already transcribed a voice message (it usually has), the text appears right under it. Off: tap “Transcript”.</string>
     <string name="chagai_tt_settings_notifications">Show transcripts in notifications</string>
     <string name="chagai_tt_settings_notifications_description">A voice, audio or video message first notifies as usual; when your server has the transcript (usually within a minute or two) the notification quietly changes to “🎤 the text”. Off: notifications stay “Voice message”.</string>
+    <string name="chagai_tt_settings_chat_list">Show transcripts in the chat list</string>
+    <string name="chagai_tt_settings_chat_list_description">A chat whose latest message is a voice, audio or video message shows “🎤 the text” instead of “Voice message”, as soon as your server has the transcript. Off: the chat list stays “Voice message”.</string>
     <string name="chagai_tt_settings_transcribe_language">Language for new transcriptions</string>
     <string name="chagai_tt_settings_transcribe_language_description">Only used when your server has to transcribe a voice message on the spot. Auto lets Whisper detect it.</string>
     <string name="chagai_tt_settings_translate_header">Translation</string>

@@ -63,6 +63,8 @@ dependencies {
     implementation(projects.features.preferences.impl)
     implementation(projects.features.reportroom.api)
     implementation(projects.features.rolesandpermissions.api)
+    // Fork (chagai.33): the transcript of a voice message in the chat list.
+    implementation(projects.features.transcribetranslate.api)
     implementation(projects.libraries.previewutils)
     api(projects.features.home.api)
 

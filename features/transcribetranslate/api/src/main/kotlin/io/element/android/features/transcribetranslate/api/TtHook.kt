@@ -42,6 +42,9 @@ object TtHook {
     const val TRANSLATE_API = "https://mx.chagai.website/translate-api"
     const val TRANSCRIBE_API = "https://mx.chagai.website/apptranscribe"
 
+    /** chagai.33: his homeserver's client API (the chat list asks it for a message's event id). */
+    const val HOMESERVER_API = "https://mx.chagai.website"
+
     // --- What the long-press sheet asked for (kept per event, so it survives scrolling) ---
 
     private val _openTranslations = MutableStateFlow<Map<String, String?>>(emptyMap())

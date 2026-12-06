@@ -6,14 +6,17 @@
 
 package io.element.android.features.transcribetranslate.api
 
+import io.element.android.features.transcribetranslate.api.chatlist.ChatListTranscriptRules
 import io.element.android.features.transcribetranslate.api.model.Transcript
 import io.element.android.features.transcribetranslate.api.model.TranslationResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -59,6 +62,18 @@ class TtApi(
         return Transcript.parse(request("GET", "$transcribeBase/transcript?$q", null, timeoutMs = 20_000))
     }
 
+    /**
+     * chagai.33 (chat list): the newest message events of a chat, newest first, from the homeserver
+     * itself (`GET /rooms/{id}/messages?dir=b`). Only ids, senders, times and the message type are
+     * read — the room list knows its latest message's sender and time but not its event id.
+     */
+    suspend fun recentMessageEvents(roomId: String, limit: Int, homeserverBase: String = TtHook.HOMESERVER_API): List<ChatListTranscriptRules.ServerEvent> {
+        val filter = URLEncoder.encode("{\"types\":[\"m.room.message\",\"m.room.encrypted\"]}", "UTF-8")
+        val url = "$homeserverBase/_matrix/client/v3/rooms/" + URLEncoder.encode(roomId, "UTF-8").replace("+", "%20") +
+            "/messages?dir=b&limit=$limit&filter=$filter"
+        return parseRecentEvents(request("GET", url, null, timeoutMs = 20_000))
+    }
+
     suspend fun translate(text: String, targetLang: String, sourceLang: String = "auto"): TranslationResult {
         val body = JsonObject(
             mapOf(
@@ -80,6 +95,24 @@ class TtApi(
             true
         }.getOrElse { (it as? HttpError)?.code?.let { code -> code != 401 && code < 500 } ?: false }
         return translateOk to transcribeOk
+    }
+
+    companion object {
+        /** The `chunk` of a `/messages` answer; anything malformed is skipped. */
+        fun parseRecentEvents(json: String): List<ChatListTranscriptRules.ServerEvent> {
+            val root = runCatching { Json.parseToJsonElement(json) as? JsonObject }.getOrNull() ?: return emptyList()
+            val chunk = root["chunk"] as? JsonArray ?: return emptyList()
+            return chunk.mapNotNull { element ->
+                val event = element as? JsonObject ?: return@mapNotNull null
+                fun text(obj: JsonObject, key: String) = (obj[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                ChatListTranscriptRules.ServerEvent(
+                    eventId = text(event, "event_id") ?: return@mapNotNull null,
+                    sender = text(event, "sender") ?: return@mapNotNull null,
+                    timestamp = (event["origin_server_ts"] as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null,
+                    msgType = (event["content"] as? JsonObject)?.let { text(it, "msgtype") },
+                )
+            }
+        }
     }
 
     private suspend fun request(method: String, url: String, body: String?, timeoutMs: Int): String = withContext(Dispatchers.IO) {

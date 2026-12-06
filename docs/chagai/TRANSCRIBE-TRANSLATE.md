@@ -3,6 +3,58 @@
 Matrix Chat now shows the transcripts and translations his Cinny web client shows, from the same
 two services on his own server. Nothing is posted to any chat; nothing goes to a cloud service.
 
+## The transcript in the chat list (chagai.33)
+
+A chat whose **latest message is a voice message** used to read "Voice message" in the chat list.
+Now the row is drawn at once exactly as before, and as soon as the phone or his server has the
+transcript it reads **"🎤 the transcript"** (two lines, then "…", like every other preview). In a
+group the sender stays in front: **"Name: 🎤 …"** / **"You: 🎤 …"**.
+
+| | |
+|---|---|
+| Which rows | the latest message is a voice, audio or video message (the notification's three kinds; 🎤 voice/audio, 🎥 video), from anyone **including himself**. A message still being sent is left alone. |
+| Caption | a caption the sender wrote stays in front: "Look at this 🎥 the text" (the notification keeps it too, on its own line). The "Voice message" label or a bare file name is replaced. |
+| Where the text comes from | the phone first: the transcript cache the timeline and the notifications fill (`TtRepository`, memory + app cache, keyed by event id; chagai.33 makes the notification store what it fetched there too). Otherwise `GET /apptranscribe/transcript` — **lookup only**; the list never makes the server transcribe. No server change. |
+| The event id | the SDK's room list knows a chat's latest message by sender and time only — **no event id** (checked in `org.matrix.rustcomponents.sdk.LatestEventValue`, SDK 26.09.26). So the first time a row is looked at, the app asks his homeserver for the chat's newest 20 message events (`GET /_matrix/client/v3/rooms/{id}/messages?dir=b`, ids/senders/times only) and picks the one with the same sender and server time (an own message sent a moment ago: the closest within 2 s). The id is then saved; this is one extra small request per message, once. |
+| When it looks | only for rows that are **composed** (on screen or about to be) and only after the row stayed 0.4 s (a fling asks nothing). A row seen for the first time is looked up at once; a fresh message is then looked at again when it is **15, 30, 60, 105, 165, 240 s** old (the notification's schedule) — 7 looks at most; a message older than 4 minutes gets exactly one look. |
+| When it stops | final text shown · a newer message replaces it or the row scrolls away (the row's coroutine is cancelled) · the schedule is over · `skipped` (the server never transcribes that chat) · 400/403/404 · the switch is off. A draft (`improving`) is shown at once and replaced by the final text. |
+| Remembered "nothing there" | on disk, per message: as long as the message is old, at least 10 minutes and at most a day (so an hour-old voice message without a transcript is asked again after an hour, a week-old one once a day); `skipped`, refusals and "empty" for a day. Server unreachable: nothing is saved, **all** rows wait 60 s. |
+| Load | one look per message at a time (a second caller waits for the first one's answer), **2 requests on the wire at most**. First start ever with N voice rows on screen: 2·N small requests (find the id + look up), two at a time. Every later start: none for rows that have a transcript or a remembered "nothing". Scrolling asks once per voice row that comes into view for the first time. |
+| Switch | Settings → Transcription & translation → **Show transcripts in the chat list** (default on) — its own switch, like the notification one. |
+| Only his server | only with an account on chagai.website (`TtHook.isAvailable`); both requests go to mx.chagai.website with that account's token. |
+
+**Log** (text never logged, only its length): `LISTTRACE kind=transcript step=<cached|look|shown|stopped|remembered> room=!… event=$… type=voice …`
+
+| step | meaning |
+|---|---|
+| `cached chars=212` | shown from the phone, nothing asked |
+| `look n=2 answer=pending next="retry in 15s"` | one look: the server's answer (`none`, `pending`, `improving`, `message not found`, `http-500`, `error:…`) |
+| `shown n=3 chars=212 status=done from=server` | the row now shows the transcript (`from=phone`: the timeline/notification had fetched it) |
+| `stopped n=7 reason="no transcript yet" askAgainIn=600s transcriptShown=false` | the end for now; a **warning** for server trouble |
+| `remembered reason=… askAgainIn=…s` | not asked, because "nothing there" is still remembered (once per app run and message) |
+
+A row that still says "Voice message", read from the log: no line at all → the row is not a voice /
+audio / video message, the switch is off, or the account is not on his server; `look …
+answer="message not found"` → the id could not be found (see "Not tested on a phone");
+`answer=none/pending` up to n=7 → the server had no transcript within 4 minutes; `stopped
+reason="the server does not transcribe this chat"` → an excluded chat.
+
+**Code**: `features/transcribetranslate/api/.../chatlist/ChatListTranscriptRules.kt` (every
+decision, no Android), `ChatListTranscriptEngine.kt` (the bookkeeping: cache, de-duplication, the
+schedule), `ChatListTranscripts.kt` (the wiring + the one composable the row calls),
+`TtApi.recentMessageEvents`; `features/home/impl/.../chagai/ChatListVoicePreview.kt` (which rows
+qualify, the sender prefix). Upstream files touched (4): `RoomListRoomSummaryFactory.kt` (one line),
+`RoomListRoomSummary.kt` (one optional field), `RoomSummaryRow.kt` (one call),
+`features/home/impl/build.gradle.kts` (+1 dependency). Tests: `ChatListTranscriptRulesTest`,
+`ChatListTranscriptEngineTest`, `ChatListVoicePreviewTest`.
+
+**Not tested on a phone.** Open points: (1) the id is found by matching the SDK's timestamp with
+the homeserver's `origin_server_ts` — expected to be the same number, not seen on a device; if it
+is not, the log says `answer="message not found"` and the row stays "Voice message"; (2) WhatsApp
+timestamps are whole seconds: two voice notes by the same person in the same second in an
+encrypted chat cannot be told apart (the newer one is taken); (3) a transcript shows up to 15–75 s
+after the server finished, at the next scheduled look, and only while the list is on screen.
+
 ## The transcript in the notification (chagai.32)
 
 A notification for a **voice message** used to say only "Voice message". Now it still appears at
@@ -131,12 +183,16 @@ read → change → write and keeps keys it does not know.
 | HTTP client, caches, settings, hook | `features/transcribetranslate/api/.../{TtApi,TtRepository,TtSettings,TtHook}.kt` |
 | UI under messages, room details section | `features/transcribetranslate/api/.../ui/*` |
 | Session observer, Settings screen | `features/transcribetranslate/impl/*` |
+| Transcript in the chat list (chagai.33) | `features/transcribetranslate/api/.../chatlist/*` + `features/home/impl/.../chagai/ChatListVoicePreview.kt` (hooks: `RoomListRoomSummaryFactory`, `RoomSummaryRow`) |
 | Transcript in the notification (chagai.32) | `libraries/push/impl/.../notifications/chagai/VoiceTranscript*.kt` (hook: `DefaultNotifiableEventResolver`) |
 | Timeline hook | `features/messages/impl/.../timeline/components/chagai/TranscribeTranslateUnderBubble.kt` (called once from `TimelineItemEventRow`) |
 | Long-press actions | `features/messages/impl/.../actionlist/ChagaiTranscribeTranslateActions.kt` |
 
 ## Test
 
+000. (chagai.33) Chat list: a chat whose last message is a voice message reads "🎤 the text" (in a
+   group "Name: 🎤 …") instead of "Voice message"; a fresh one changes within a minute or two while
+   the list is open. Settings → "Show transcripts in the chat list" off → "Voice message" again.
 00. (chagai.32) Have someone send a voice message while the chat is not open → "Voice message"
    notification as before → within a minute or two it reads "🎤 …" without a new sound; pull it
    down for the whole text; Mark as read / Quick reply still there.

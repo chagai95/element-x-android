@@ -184,6 +184,11 @@ offline argos for text — nothing goes to a cloud service, nothing is posted to
   "Voice message"; when the server has the transcript, usually within a minute or two, the same
   notification quietly becomes "🎤 the text" — no second sound, expandable for a long one, never
   brought back once dismissed or read. Switch: "Show transcripts in notifications" (default on).
+- **In the chat list too** (chagai.33): a chat whose latest message is a voice (audio, video)
+  message shows "🎤 the text" instead of "Voice message" — "Name: 🎤 …" in a group, also for his own
+  voice messages. The list appears at once as before; the text comes from the phone when it is
+  already there, otherwise from the server (lookup only, a few looks for a fresh message, then
+  remembered). Switch: "Show transcripts in the chat list" (default on).
 - **Settings → Transcription & translation**: show transcripts automatically, language for new
   transcriptions, translate into, auto-translate everywhere, the "Translate" line on/off, check the
   connection, clear the saved results.

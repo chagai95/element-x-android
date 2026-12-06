@@ -7,6 +7,7 @@
 package io.element.android.features.transcribetranslate.api
 
 import android.content.Context
+import io.element.android.features.transcribetranslate.api.chatlist.ChatListTranscripts
 import io.element.android.features.transcribetranslate.api.model.CinnyTranslationConfig
 import io.element.android.features.transcribetranslate.api.model.EncryptedFileJson
 import io.element.android.features.transcribetranslate.api.model.Transcript
@@ -61,6 +62,21 @@ object TtRepository {
     /** Lookup first, then local Whisper on the server if nothing is stored yet. */
     suspend fun requestTranscript(roomId: String, eventId: String, mxc: String?, mediaJson: String?, language: String?): Transcript =
         api.transcribe(roomId, eventId, mxc, EncryptedFileJson.toRequestFile(mediaJson), language).also { remember(eventId, it) }
+
+    /**
+     * chagai.33: a transcript somebody else fetched (the notification, in the push path, with its own
+     * client) goes into the same cache, so the chat list and the timeline do not ask again.
+     */
+    fun rememberTranscript(context: Context, eventId: String, t: Transcript) {
+        init(context)
+        remember(eventId, t)
+    }
+
+    // --- Chat list (chagai.33): per row, the event id once found and "do not ask again before" ---
+
+    fun chatListSaved(key: String): String? = readDisk("cl", key)
+
+    fun saveChatList(key: String, json: String) = writeDisk("cl", key, json)
 
     private fun remember(eventId: String, t: Transcript) {
         if (!t.hasText) return
@@ -147,6 +163,7 @@ object TtRepository {
         transcripts.clear()
         translations.clear()
         dir?.listFiles()?.forEach { it.delete() }
+        ChatListTranscripts.clear()
     }
 
     private fun sha256(s: String): String =

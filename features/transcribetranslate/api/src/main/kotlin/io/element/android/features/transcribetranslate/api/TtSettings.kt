@@ -28,6 +28,8 @@ data class TtPrefs(
     val hideSameLanguage: Boolean = true,
     /** chagai.32: put the server's transcript into the notification of a voice / audio / video message. */
     val notificationTranscripts: Boolean = true,
+    /** chagai.33: show the transcript instead of "Voice message" in the chat list. */
+    val chatListTranscripts: Boolean = true,
 )
 
 class TtSettings private constructor(private val prefs: SharedPreferences) {
@@ -42,6 +44,7 @@ class TtSettings private constructor(private val prefs: SharedPreferences) {
             .putBoolean(K_INLINE, next.inlineTranslate)
             .putBoolean(K_HIDE_SAME, next.hideSameLanguage)
             .putBoolean(K_NOTIFICATIONS, next.notificationTranscripts)
+            .putBoolean(K_CHAT_LIST, next.chatListTranscripts)
             .apply()
         _state.value = next
     }
@@ -52,6 +55,7 @@ class TtSettings private constructor(private val prefs: SharedPreferences) {
         inlineTranslate = prefs.getBoolean(K_INLINE, true),
         hideSameLanguage = prefs.getBoolean(K_HIDE_SAME, true),
         notificationTranscripts = prefs.getBoolean(K_NOTIFICATIONS, true),
+        chatListTranscripts = prefs.getBoolean(K_CHAT_LIST, true),
     )
 
     companion object {
@@ -61,6 +65,7 @@ class TtSettings private constructor(private val prefs: SharedPreferences) {
         private const val K_INLINE = "inline_translate"
         private const val K_HIDE_SAME = "hide_same_language"
         private const val K_NOTIFICATIONS = "notification_transcripts"
+        private const val K_CHAT_LIST = "chat_list_transcripts"
 
         @Volatile private var instance: TtSettings? = null
 

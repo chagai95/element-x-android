@@ -10,6 +10,7 @@ package io.element.android.features.home.impl.model
 
 import androidx.compose.runtime.Immutable
 import io.element.android.features.invite.api.InviteData
+import io.element.android.features.transcribetranslate.api.chatlist.ChatListVoice
 import io.element.android.libraries.designsystem.components.avatar.AvatarData
 import io.element.android.libraries.matrix.api.core.RoomAlias
 import io.element.android.libraries.matrix.api.core.RoomId
@@ -44,6 +45,8 @@ data class RoomListRoomSummary(
     val heroes: ImmutableList<AvatarData>,
     val isSpace: Boolean,
     val dmUserStatus: DisplayedStatus?,
+    // Fork (chagai.33): set when the latest message is a voice / audio / video message — the row then shows its transcript.
+    val chagaiVoice: ChatListVoice? = null,
 ) {
     val isHighlighted = userDefinedNotificationMode != RoomNotificationMode.MUTE &&
         (numberOfUnreadNotifications > 0 || numberOfUnreadMentions > 0) ||
