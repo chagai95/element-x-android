@@ -144,6 +144,16 @@ are never hidden, and **search finds muted chats exactly as before**. Mute a cha
 main list; unmute it and it is back. "Muted" is the app's *Mute* setting; "Mentions only" chats
 stay in the main list. Nothing changes on the server or in his other apps. Details: `MUTED-CHATS.md`.
 
+## 9. Updates itself (chagai.31)
+
+- **Update now** downloads the new version from chagai.website and installs it directly; it never
+  opens F-Droid or another store. The file is checked first (size, checksum, same signing key).
+- **Update automatically** (Settings, on by default): checked every few hours in the background and
+  installed by itself where Android allows it. Where Android wants a confirmation there is one
+  notification, "Update to chagai.N ready - tap to install". Never during a call.
+- Settings shows **Installed by: …** and says when another app (F-Droid) owns the updates.
+- Detail and how to read a failed update from the log: `UPDATER.md`.
+
 ## Deliberate non-goals
 
 - **No Google Play flavour.** The `gplay` flavour's Firebase config is bound to Element's own

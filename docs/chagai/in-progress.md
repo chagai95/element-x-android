@@ -1,16 +1,18 @@
-# In progress: locked phone call screen opens after unlock
+# In progress: updater installs by itself
 
-Branch: `chagai/fix/locked-phone-call-screen-opens-after-unlock`
-Started: 2026-12-05
+Branch: `chagai/feat/updater-installs-by-itself`
+Started: 2026-12-06
 
 ## What it should do
 
-- On a locked phone, "Open WhatsApp" / "Open link" / "Open the chat instead" on the call screen
-  keeps the call screen up (quiet, "Unlock to open …") and asks for the unlock.
-- Unlocked: open the target, then end the ring, mark the chat read, close.
-- Unlock cancelled: ring on for what is left of the 40 seconds; timeout → "Missed", chat unread.
-- Not locked: exactly as before. Dismiss: unchanged.
+- "Update now" always downloads from chagai.website and installs directly, never via a store app;
+  size, sha256 and signing certificate are checked first; HTTPS only.
+- `UPDATE_PACKAGES_WITHOUT_USER_ACTION` declared, so a self-update can be silent where Android allows.
+- Background check every 4 h (any network, battery not low): installs by itself; one notification
+  per version when Android wants a confirmation or the install fails; not during a call.
+- Settings: "Update automatically" (default on), "Installed by: …", update-owner hint.
+- `UPDATETRACE` log lines. Detail: `UPDATER.md`.
 
 ## Changelog entry (paste into ./release.sh --notes)
 
-Call screen on a locked phone: Open WhatsApp / Open link (tap or swipe) and Open the chat now keep the call on screen, quiet, with "Unlock to open …", and open as soon as you unlock. Cancel the unlock and it rings on; nothing is marked read or lost until it has really opened.
+The app now updates itself: Update now downloads the new version straight from chagai.website and installs it (checked first: size, checksum, same signing key) instead of sending you to F-Droid. With "Update automatically" on (Settings, default), it checks every few hours and installs by itself where Android allows; otherwise one notification "Update to … ready - tap to install". Never during a call. Settings also shows who installed the app and whether another app owns its updates.

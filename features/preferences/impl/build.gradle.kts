@@ -61,6 +61,8 @@ dependencies {
     implementation(projects.libraries.indicator.api)
     implementation(projects.libraries.preferences.api)
     implementation(projects.libraries.troubleshoot.api)
+    // Fork (Matrix Chat): background self-update check (chagai/AppUpdateWorker).
+    implementation(projects.libraries.workmanager.api)
     implementation(projects.libraries.testtags)
     implementation(projects.libraries.uiStrings)
     implementation(projects.libraries.matrixui)

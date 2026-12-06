@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Fork (Matrix Chat, chagai.19): update prompt. -->
+<!-- Fork (Matrix Chat, chagai.19): update prompt; chagai.31: self-updater. -->
 <resources>
     <string name="chagai_update_dialog_title">Update available: %1$s</string>
     <string name="chagai_update_dialog_no_notes">A newer Matrix Chat is ready.</string>
     <string name="chagai_update_now">Update now</string>
     <string name="chagai_update_later">Later</string>
-    <string name="chagai_update_fdroid_hint">If F-Droid doesn\'t offer the update yet, pull down there to refresh.</string>
     <string name="chagai_update_downloading">Downloading the update…</string>
     <string name="chagai_update_failed">The update could not be installed</string>
     <string name="chagai_update_available_line">Update available → %1$s</string>
@@ -13,5 +12,31 @@
     <string name="chagai_update_checking">Checking for updates…</string>
     <string name="chagai_update_check_failed">Couldn\'t check for updates · tap to retry</string>
     <string name="chagai_update_up_to_date">Up to date · tap to check</string>
-    <string name="chagai_update_direct">or download the APK directly</string>
+    <string name="chagai_update_failed_download">The download did not finish. Check the connection and try again.</string>
+    <string name="chagai_update_rejected_address">The update is not offered over a secure address on chagai.website. Nothing was installed.</string>
+    <string name="chagai_update_rejected_no_checksum">The server did not say which file to expect (size or checksum missing). Nothing was installed.</string>
+    <string name="chagai_update_rejected_size">The downloaded file has the wrong size. Nothing was installed.</string>
+    <string name="chagai_update_rejected_checksum">The downloaded file does not match its checksum. Nothing was installed.</string>
+    <string name="chagai_update_rejected_not_apk">The downloaded file is not a valid app. Nothing was installed.</string>
+    <string name="chagai_update_rejected_package">The downloaded file is a different app. Nothing was installed.</string>
+    <string name="chagai_update_rejected_signature">The downloaded file is not signed with the same key as this app. Nothing was installed.</string>
+    <string name="chagai_update_rejected_version">The downloaded file is not the announced newer version. Nothing was installed.</string>
+    <string name="chagai_update_installing_line">Installing %1$s… the app closes for a moment</string>
+    <string name="chagai_update_install_failed_line">Update failed: %1$s · tap to retry</string>
+    <string name="chagai_update_auto_title">Update automatically</string>
+    <string name="chagai_update_auto_on">Checks every few hours and installs new versions by itself</string>
+    <string name="chagai_update_auto_off">Off · new versions are only offered, you install them</string>
+    <string name="chagai_update_installed_by">Installed by: %1$s</string>
+    <string name="chagai_update_installer_self">Matrix Chat itself</string>
+    <string name="chagai_update_installer_file">a downloaded file</string>
+    <string name="chagai_update_installer_unknown">unknown</string>
+    <string name="chagai_update_owned_by_other">%1$s owns this app\'s updates, so Android asks before Matrix Chat may update itself. Confirm one update from here and later ones should install by themselves.</string>
+    <string name="chagai_update_owned_by_self">Matrix Chat owns its own updates</string>
+    <string name="chagai_update_allow_installs">Matrix Chat may not install updates yet · tap to allow</string>
+    <string name="chagai_update_channel">App updates</string>
+    <string name="chagai_update_notification_title">Matrix Chat update</string>
+    <string name="chagai_update_notification_text">Update to %1$s ready - tap to install</string>
+    <string name="chagai_update_preparing">Preparing the update…</string>
+    <string name="chagai_update_close">Close</string>
+    <string name="chagai_update_up_to_date_toast">Matrix Chat is up to date</string>
 </resources>

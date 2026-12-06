@@ -20,6 +20,12 @@
 #      ./release.sh --no-fdroid          # do not add it to the F-Droid repo
 #                                        # (https://chagai.website/fdroid/repo)
 #
+#  Exit codes:  0  released; if the F-Droid step ran, the repo is "published and verified"
+#               3  F-DROID NOT UPDATED: the APK is built, published on /matrix-chat/, committed
+#                  and tagged, but the F-Droid repo failed its publish/verification. Fix, then
+#                  re-run only  ~/fdroid-repo/bin/publish.sh <apk>  (never the whole release).
+#               other non-zero: the release itself stopped at that step.
+#
 #  Everything heavy runs under nice/ionice with a capped Gradle, because this
 #  server also runs Chagai's live Matrix stack, bridges, dashboard and Ollama.
 # =============================================================================
@@ -52,7 +58,7 @@ while [ $# -gt 0 ]; do
     --no-push)    PUSH=0;      shift;;
     --no-fdroid)  FDROID=0;    shift;;
     --notes)      NOTES="$2";  shift 2;;
-    -h|--help)    sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
+    -h|--help)    sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
     *) echo "unknown arg: $1" >&2; exit 2;;
   esac
 done
@@ -195,10 +201,26 @@ fi
 # --- 6b. F-Droid repo ---------------------------------------------------------
 # Adds the same APK (same signing key - the repo never re-signs APKs, it only signs its
 # index) to https://chagai.website/fdroid/repo, re-indexes and deploys, so F-Droid on his
-# phone offers the update. Non-fatal: the APK is already published on /matrix-chat/.
-if [ "$PUBLISH" -eq 1 ] && [ "$FDROID" -eq 1 ] && [ -x "$FDROID_PUBLISH" ]; then
+# phone offers the update. publish.sh ends with bin/verify-published.py, which reads the PUBLIC
+# repo like a phone does (signature, hashes, newest version, APK download, latest.json).
+#
+# A failure here does NOT stop the script on the spot (since 2026-12-06 it is no longer silent
+# either): by now the APK and latest.json are already public and the version bump + changelog
+# are still uncommitted, so stopping would leave a half-published release with no commit/tag.
+# Instead the release is finished (commit, tag, mirror), the summary says F-DROID NOT UPDATED
+# in capitals, and the script exits 3 so no caller can take it for a clean release.
+FDROID_STATUS="skipped"
+if [ "$PUBLISH" -eq 1 ] && [ "$FDROID" -eq 1 ]; then
   say "F-Droid repo"
-  "$FDROID_PUBLISH" "$ART_ARM64" || echo "  WARNING: F-Droid repo update failed (continuing)" >&2
+  if [ ! -x "$FDROID_PUBLISH" ]; then
+    FDROID_STATUS="failed"
+    echo "  F-DROID NOT UPDATED: ${FDROID_PUBLISH} is missing or not executable" >&2
+  elif "$FDROID_PUBLISH" "$ART_ARM64"; then
+    FDROID_STATUS="ok"
+  else
+    FDROID_STATUS="failed"
+    echo "  F-DROID NOT UPDATED: publish/verification failed (see above) - finishing the release, then exiting 3" >&2
+  fi
 fi
 
 # --- 7. Commit + tag ----------------------------------------------------------
@@ -263,9 +285,25 @@ ${APK_URL}
 ${NOTES}
 
 Signs in to chagai.website by default. Installs next to the real Element X (different app), so nothing is overwritten."
+  [ "$FDROID_STATUS" = "failed" ] && MSG="${MSG}
+
+⚠️ F-Droid was NOT updated for this build - install it from the link above."
   bash "$SEND_SH" --room "$SELF_CHAT_ROOM" --text "$MSG"
 fi
 
 say "Done — Matrix Chat ${VERSION}"
 echo "  APK  ${APK_URL}"
 echo "  sha256 ${SHA_ARM64}"
+case "$FDROID_STATUS" in
+  ok)      echo "  F-Droid: published and verified in the repo. Says nothing about any phone - for that: ~/fdroid-repo/bin/phone-status.py" ;;
+  skipped) echo "  F-Droid: skipped (--no-fdroid / --no-publish) - the repo does NOT have this build" ;;
+  *)
+    printf '\n\033[1;31m%s\033[0m\n' "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" >&2
+    printf '\033[1;31m%s\033[0m\n' "!!  F-DROID NOT UPDATED - Matrix Chat ${VERSION} is NOT (verifiably) in the F-Droid repo" >&2
+    echo "!!  The APK itself is released: ${APK_URL} (committed + tagged)." >&2
+    echo "!!  Fix the cause shown in the F-Droid step above, then re-run ONLY:" >&2
+    echo "!!      ${FDROID_PUBLISH} ${ART_ARM64}" >&2
+    echo "!!  Do not report this release as published in F-Droid. Exiting 3." >&2
+    printf '\033[1;31m%s\033[0m\n' "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!" >&2
+    exit 3 ;;
+esac
