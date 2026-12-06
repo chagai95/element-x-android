@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.32 — 2026-12-06
+
+- Voice message notifications now show the transcript: the notification still appears at once as "Voice message", and when your server has transcribed it (usually within a minute or two) it quietly changes to "🎤 the text" - no second sound, pull it down for a long one. Also for audio and video messages. Never brought back once you dismissed or read it. Switch in Settings > Transcription & translation > "Show transcripts in notifications" (on by default).
+
 ## 26.09.4-chagai.31 — 2026-12-06
 
 - The app now updates itself: Update now downloads the new version straight from chagai.website and installs it (checked first: size, checksum, same signing key) instead of sending you to F-Droid. With "Update automatically" on (Settings, default), it checks every few hours and installs by itself where Android allows; otherwise one notification "Update to … ready - tap to install". Never during a call. Settings also shows who installed the app and whether another app owns its updates.
