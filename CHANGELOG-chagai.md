@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.31 — 2026-12-06
+
+- The app now updates itself: Update now downloads the new version straight from chagai.website and installs it (checked first: size, checksum, same signing key) instead of sending you to F-Droid. With "Update automatically" on (Settings, default), it checks every few hours and installs by itself where Android allows; otherwise one notification "Update to … ready - tap to install". Never during a call. Settings also shows who installed the app and whether another app owns its updates.
+
 ## 26.09.4-chagai.30 — 2026-12-05
 
 - Call screen on a locked phone: Open WhatsApp / Open link (tap or swipe) and Open the chat now keep the call on screen, quiet, with "Unlock to open …", and open as soon as you unlock. Cancel the unlock and it rings on; nothing is marked read or lost until it has really opened.
