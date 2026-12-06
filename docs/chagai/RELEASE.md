@@ -94,7 +94,15 @@ official Element X — different application id — so nothing existing is touch
 Updates install over the previous Matrix Chat because the certificate and package id stay the
 same.
 
-### Via F-Droid (preferred from 2026-11-21)
+### The app updates itself (from chagai.31)
+
+Once chagai.31 or later is installed, nothing has to be opened: the app checks
+`latest.json` every 4 hours and installs a newer release by itself, straight from
+`/matrix-chat/` (see `UPDATER.md`). **So `latest.json` must keep `versionCode` and, for the arm64
+artifact, `url` (https, under `/matrix-chat/`), `sha256` and `size`** — the app refuses an update
+without them. `publish_page.py` writes all of them.
+
+### Via F-Droid (still works; the app no longer sends you there)
 
 Add the repo once: https://chagai.website/fdroid/ (button / QR), or
 `https://chagai.website/fdroid/repo?fingerprint=7511AD011CEB72DE7120316EACF854A5E2924FCF3E32428FBA79D9230809C947`.

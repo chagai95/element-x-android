@@ -4,10 +4,26 @@
   ~
   ~ SPDX-License-Identifier: AGPL-3.0-only
   -->
-<!-- Fork (Matrix Chat, chagai.19): update prompt (direct APK install via PackageInstaller). -->
+<!--
+  Fork (Matrix Chat): self-updater (direct APK install from chagai.website via PackageInstaller).
+  chagai.19: REQUEST_INSTALL_PACKAGES + the install-status receiver.
+  chagai.31: UPDATE_PACKAGES_WITHOUT_USER_ACTION, so Android honours the session's
+  USER_ACTION_NOT_REQUIRED and a self-update can install without a prompt where Android allows it;
+  POST_NOTIFICATIONS for "Update to X ready - tap to install"; UpdateInstallActivity = where that
+  notification leads (opens Android's install prompt).
+-->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application>
+        <activity
+            android:name=".chagai.UpdateInstallActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <receiver
             android:name=".chagai.AppUpdates$InstallStatusReceiver"
             android:exported="false">
