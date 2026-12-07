@@ -184,6 +184,7 @@ object AppUpdates {
     private const val KEY_PENDING_VERSION = "pending_install_version"
     private const val KEY_SILENT_REFUSED = "silent_install_refused"
     private const val EXTRA_SILENT = "chagai.silent"
+    private const val NEW_SESSION_PENDING = -1
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _status = MutableStateFlow<UpdateStatus>(UpdateStatus.Unknown)
@@ -806,6 +807,9 @@ object AppUpdates {
     private fun commit(context: Context, release: AppRelease, file: File, interactive: Boolean, silent: Boolean): Int {
         val installer = context.packageManager.packageInstaller
         // An earlier session still waiting for an answer would only confuse; this one replaces it.
+        // Each abandoned one answers "aborted" within milliseconds: mark first that a new session is
+        // on its way, so those answers are recognised as stale and leave the screen alone.
+        currentSession = NEW_SESSION_PENDING
         runCatching { installer.mySessions.forEach { runCatching { installer.abandonSession(it.sessionId) } } }
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)

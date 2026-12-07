@@ -369,6 +369,8 @@ class UpdateRulesTest {
         assertThat(UpdateRules.isCurrentSession(answerSession = 111, currentSession = 993020506)).isFalse()
         // after a restart the current session is not known: believe the answer
         assertThat(UpdateRules.isCurrentSession(answerSession = 111, currentSession = 0)).isTrue()
+        // a new session is being prepared (-1): the old ones it abandons answer right now - all stale
+        assertThat(UpdateRules.isCurrentSession(answerSession = 111, currentSession = -1)).isFalse()
     }
 
     @Test
