@@ -273,12 +273,149 @@ class UpdateRulesTest {
     }
 
     @Test
-    fun `cancelling the system prompt is not an error and not news`() {
+    fun `cancelling the system prompt with the app open needs no notification - the block says ready`() {
         assertThat(after(InstallResult.Cancelled, interactive = true, onScreen = true)).isEqualTo(AfterInstall.Nothing)
-        assertThat(after(InstallResult.Cancelled, interactive = false, onScreen = false)).isEqualTo(AfterInstall.Nothing)
     }
 
-    // ------------------------------------------------------------ who installs
+    @Test
+    fun `an install refused while he was away is never silent`() {
+        // Xiaomi, 7 Dec 2026 00:31 UTC: "INSTALL_FAILED_ABORTED: Permission denied", app not on screen.
+        assertThat(after(InstallResult.Cancelled, interactive = true, onScreen = false)).isEqualTo(AfterInstall.Notify)
+        assertThat(after(InstallResult.Cancelled, interactive = false, onScreen = false)).isEqualTo(AfterInstall.Notify)
+        // ...but only once per version from the background
+        assertThat(after(InstallResult.Cancelled, interactive = false, onScreen = false, lastNotified = release.versionCode))
+            .isEqualTo(AfterInstall.Nothing)
+    }
+
+    @Test
+    fun `a failed update now after he left the app is a notification`() {
+        assertThat(after(InstallResult.Failed, interactive = true, onScreen = false)).isEqualTo(AfterInstall.Notify)
+        assertThat(after(InstallResult.Failed, interactive = true, onScreen = false, lastNotified = release.versionCode))
+            .isEqualTo(AfterInstall.Notify)
+    }
+
+    @Test
+    fun `which answers hand a version over to the user`() {
+        assertThat(UpdateRules.handsToUser(InstallResult.NeedsUser, interactive = false)).isTrue()
+        assertThat(UpdateRules.handsToUser(InstallResult.Failed, interactive = true)).isTrue()
+        // refused in the background without a prompt: the background must not try (and be refused) forever
+        assertThat(UpdateRules.handsToUser(InstallResult.Cancelled, interactive = false)).isTrue()
+        // he closed the prompt himself: the background may still try
+        assertThat(UpdateRules.handsToUser(InstallResult.Cancelled, interactive = true)).isFalse()
+        assertThat(UpdateRules.handsToUser(InstallResult.Success, interactive = false)).isFalse()
+    }
+
+    // ------------------------------------------------------------ update now, step by step (chagai.35)
+
+    @Test
+    fun `update now installs right away only while the app is on screen`() {
+        assertThat(UpdateRules.afterVerified(interactive = true, appOnScreen = true)).isEqualTo(UpdateRules.AfterVerified.Commit)
+        assertThat(UpdateRules.afterVerified(interactive = true, appOnScreen = false)).isEqualTo(UpdateRules.AfterVerified.WaitForUser)
+    }
+
+    @Test
+    fun `the background check still hands the file to android by itself`() {
+        assertThat(UpdateRules.afterVerified(interactive = false, appOnScreen = false)).isEqualTo(UpdateRules.AfterVerified.Commit)
+        assertThat(UpdateRules.afterVerified(interactive = false, appOnScreen = true)).isEqualTo(UpdateRules.AfterVerified.Commit)
+    }
+
+    @Test
+    fun `on a phone that refuses silent installs the background stops at ready`() {
+        assertThat(UpdateRules.afterVerified(interactive = false, appOnScreen = false, silentRefused = true))
+            .isEqualTo(UpdateRules.AfterVerified.WaitForUser)
+        // his own tap is not held back by that
+        assertThat(UpdateRules.afterVerified(interactive = true, appOnScreen = true, silentRefused = true))
+            .isEqualTo(UpdateRules.AfterVerified.Commit)
+    }
+
+    @Test
+    fun `the xiaomi answer of 7 dec - a silent install refused by the phone`() {
+        // commit … silent, then: status=3 message=INSTALL_FAILED_ABORTED: Permission denied, no prompt in between
+        val reason = UpdateRules.cancelReason("INSTALL_FAILED_ABORTED: Permission denied")
+        assertThat(UpdateRules.silentRefused(wasSilent = true, askedUser = false, reason = reason)).isTrue()
+        // he is looking at the app: go on at once, this time asking for Android's prompt
+        assertThat(UpdateRules.afterSilentRefusal(interactive = true, appOnScreen = true)).isEqualTo(UpdateRules.AfterRefusal.RetryWithPrompt)
+        assertThat(UpdateRules.afterSilentRefusal(interactive = true, appOnScreen = false)).isEqualTo(UpdateRules.AfterRefusal.WaitForUser)
+        assertThat(UpdateRules.afterSilentRefusal(interactive = false, appOnScreen = false)).isEqualTo(UpdateRules.AfterRefusal.WaitForUser)
+        assertThat(UpdateRules.afterSilentRefusal(interactive = false, appOnScreen = true)).isEqualTo(UpdateRules.AfterRefusal.WaitForUser)
+    }
+
+    @Test
+    fun `his own cancel is not a refusal by the phone`() {
+        val byUser = UpdateRules.cancelReason("INSTALL_FAILED_ABORTED: User rejected permissions")
+        val denied = UpdateRules.cancelReason("INSTALL_FAILED_ABORTED: Permission denied")
+        assertThat(UpdateRules.silentRefused(wasSilent = true, askedUser = false, reason = byUser)).isFalse()
+        // Android had asked him for this session: whatever "aborted" follows is his answer
+        assertThat(UpdateRules.silentRefused(wasSilent = true, askedUser = true, reason = denied)).isFalse()
+        // a session that asked for the prompt cannot be a refused silent install - no retry loop
+        assertThat(UpdateRules.silentRefused(wasSilent = false, askedUser = false, reason = denied)).isFalse()
+        assertThat(UpdateRules.silentRefused(wasSilent = true, askedUser = false, reason = UpdateRules.CancelReason.Other)).isFalse()
+    }
+
+    @Test
+    fun `when android's prompt is asked for explicitly`() {
+        // first try on a phone nothing is known about: silent, as before
+        assertThat(UpdateRules.askSilently(silentRefusedBefore = false, secondTry = false)).isTrue()
+        // a phone that refused it before: never again
+        assertThat(UpdateRules.askSilently(silentRefusedBefore = true, secondTry = false)).isFalse()
+        // Install / Retry after a first try that did not get through: always the prompt
+        assertThat(UpdateRules.askSilently(silentRefusedBefore = false, secondTry = true)).isFalse()
+        assertThat(UpdateRules.askSilently(silentRefusedBefore = true, secondTry = true)).isFalse()
+    }
+
+    @Test
+    fun `answers about abandoned sessions are not about this install`() {
+        assertThat(UpdateRules.isCurrentSession(answerSession = 993020506, currentSession = 993020506)).isTrue()
+        assertThat(UpdateRules.isCurrentSession(answerSession = 111, currentSession = 993020506)).isFalse()
+        // after a restart the current session is not known: believe the answer
+        assertThat(UpdateRules.isCurrentSession(answerSession = 111, currentSession = 0)).isTrue()
+    }
+
+    @Test
+    fun `why android says aborted`() {
+        assertThat(UpdateRules.cancelReason("INSTALL_FAILED_ABORTED: Permission denied")).isEqualTo(UpdateRules.CancelReason.RefusedBySystem)
+        assertThat(UpdateRules.cancelReason("INSTALL_FAILED_ABORTED: User rejected permissions")).isEqualTo(UpdateRules.CancelReason.ByUser)
+        assertThat(UpdateRules.cancelReason("INSTALL_FAILED_ABORTED: Session was abandoned")).isEqualTo(UpdateRules.CancelReason.Other)
+        assertThat(UpdateRules.cancelReason(null)).isEqualTo(UpdateRules.CancelReason.Other)
+    }
+
+    @Test
+    fun `a background run the system stopped does not use up an attempt`() {
+        assertThat(UpdateRules.attemptsAfterSystemStop(1)).isEqualTo(0)
+        assertThat(UpdateRules.attemptsAfterSystemStop(5)).isEqualTo(4)
+        assertThat(UpdateRules.attemptsAfterSystemStop(0)).isEqualTo(0)
+    }
+
+    @Test
+    fun `megabytes and percent`() {
+        assertThat(UpdateRules.megabytes(0)).isEqualTo("0.0")
+        assertThat(UpdateRules.megabytes(119_855_167)).isEqualTo("114.3")
+        assertThat(UpdateRules.megabytes(36_175_872)).isEqualTo("34.5")
+        assertThat(UpdateRules.megabytes(-5)).isEqualTo("0.0")
+        assertThat(UpdateRules.percent(0, 119_855_167)).isEqualTo(0)
+        assertThat(UpdateRules.percent(59_927_584, 119_855_167)).isEqualTo(50)
+        // never "100 %" before the last byte
+        assertThat(UpdateRules.percent(119_855_166, 119_855_167)).isEqualTo(99)
+        assertThat(UpdateRules.percent(119_855_167, 119_855_167)).isEqualTo(100)
+        assertThat(UpdateRules.percent(10, 0)).isEqualTo(0)
+    }
+
+    @Test
+    fun `what the block shows when the app starts`() {
+        fun restored(newer: AppRelease?, cached: Long?) = UpdateRules.restoredStatus<UpdateStatus>(
+            newer,
+            cached,
+            ready = { UpdateStatus.Ready(it) },
+            available = { UpdateStatus.Available(it) },
+        )
+        assertThat(restored(null, null)).isNull()
+        assertThat(restored(null, release.size)).isNull()
+        assertThat(restored(release, null)).isEqualTo(UpdateStatus.Available(release))
+        // a half download is not "ready"
+        assertThat(restored(release, release.size - 1)).isEqualTo(UpdateStatus.Available(release))
+        assertThat(restored(release, release.size)).isEqualTo(UpdateStatus.Ready(release))
+        assertThat(restored(release.copy(size = 0), 0)).isEqualTo(UpdateStatus.Available(release.copy(size = 0)))
+    }
 
     @Test
     fun `installer names in plain words`() {

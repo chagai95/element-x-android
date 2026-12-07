@@ -18,7 +18,7 @@ data class ApkFacts(
 )
 
 /**
- * Fork (Matrix Chat, chagai.31): every decision of the self-updater, with no Android in it so it
+ * Fork (Matrix Chat, chagai.31, .35): every decision of the self-updater, with no Android in it so it
  * can be unit-tested (`UpdateRulesTest`): is this release / download / APK safe to install, should
  * the background check install by itself right now, what to do with Android's answer, who owns
  * the app's updates.
@@ -172,7 +172,7 @@ object UpdateRules {
         versionCode: Long,
         lastNotifiedVersionCode: Long,
     ): AfterInstall = when (result) {
-        InstallResult.Success, InstallResult.Cancelled -> AfterInstall.Nothing
+        InstallResult.Success -> AfterInstall.Nothing
         InstallResult.NeedsUser -> when {
             interactive && appOnScreen -> AfterInstall.ShowSystemPrompt
             // He asked for it and then left the app: say so once more, it is his own request.
@@ -180,11 +180,150 @@ object UpdateRules {
             shouldNotify(versionCode, lastNotifiedVersionCode) -> AfterInstall.Notify
             else -> AfterInstall.Nothing
         }
-        InstallResult.Failed -> when {
-            interactive && appOnScreen -> AfterInstall.ShowError
+        // chagai.35: "cancelled" is also what HyperOS answers ("Permission denied", no prompt at
+        // all) to an install without user action. Never end in silence: on screen the update block
+        // says "Ready to install" with an Install button, off screen there is the notification.
+        InstallResult.Cancelled -> when {
+            interactive && appOnScreen -> AfterInstall.Nothing
+            interactive -> AfterInstall.Notify
             shouldNotify(versionCode, lastNotifiedVersionCode) -> AfterInstall.Notify
             else -> AfterInstall.Nothing
         }
+        InstallResult.Failed -> when {
+            interactive && appOnScreen -> AfterInstall.ShowError
+            // He asked for it: always tell him, also when he has left the app meanwhile.
+            interactive -> AfterInstall.Notify
+            shouldNotify(versionCode, lastNotifiedVersionCode) -> AfterInstall.Notify
+            else -> AfterInstall.Nothing
+        }
+    }
+
+    /**
+     * Android answered for a version and it is now up to him (prompt, notification, Settings):
+     * the background check must not try that version again. A background install that was
+     * "cancelled" without anybody seeing a prompt (HyperOS) counts too, or it would be retried
+     * and refused in silence forever.
+     */
+    fun handsToUser(result: InstallResult, interactive: Boolean): Boolean = when (result) {
+        InstallResult.NeedsUser, InstallResult.Failed -> true
+        InstallResult.Cancelled -> !interactive
+        InstallResult.Success -> false
+    }
+
+    // ---------------------------------------------------------------- "Update now", step by step (chagai.35)
+
+    enum class AfterVerified {
+        /** Hand the file to Android now; its prompt (if any) can open because the app is visible. */
+        Commit,
+
+        /** Keep the verified file and say "Update ready - tap to install" (block + notification). */
+        WaitForUser,
+    }
+
+    /**
+     * The download is verified - hand it to Android now?
+     *
+     * - An install he asked for is only handed over while the app is on screen: Android may only
+     *   show its "install this update?" prompt over a visible app.
+     * - The background check hands it over by itself (the only way a silent install can happen) -
+     *   except on a phone that is known to refuse silent installs ([silentRefused], his Xiaomi):
+     *   there it stops at "ready - tap to install" instead of being refused every time.
+     */
+    fun afterVerified(interactive: Boolean, appOnScreen: Boolean, silentRefused: Boolean = false): AfterVerified = when {
+        interactive -> if (appOnScreen) AfterVerified.Commit else AfterVerified.WaitForUser
+        silentRefused -> AfterVerified.WaitForUser
+        else -> AfterVerified.Commit
+    }
+
+    /**
+     * Ask Android to install without its prompt (`USER_ACTION_NOT_REQUIRED`)?
+     *
+     * Not on a phone that refused that before, and never for a second try (Install / Retry after
+     * something went wrong): then Android's own prompt is asked for explicitly, which every phone
+     * accepts.
+     */
+    fun askSilently(silentRefusedBefore: Boolean, secondTry: Boolean): Boolean = !silentRefusedBefore && !secondTry
+
+    /**
+     * Did the phone itself refuse a silent install? That is what happened on his Xiaomi (HyperOS 3)
+     * on 7 Dec 2026, 13:41 UTC: download and checks fine, the session committed without a prompt,
+     * and one second later `INSTALL_FAILED_ABORTED: Permission denied` - no prompt was ever shown,
+     * so he cannot have cancelled it.
+     *
+     * @param wasSilent the session asked for an install without user action.
+     * @param askedUser Android answered "the user has to confirm" for this session before.
+     */
+    fun silentRefused(wasSilent: Boolean, askedUser: Boolean, reason: CancelReason): Boolean =
+        wasSilent && !askedUser && reason == CancelReason.RefusedBySystem
+
+    enum class AfterRefusal {
+        /** Commit again at once, this time asking for Android's prompt. */
+        RetryWithPrompt,
+
+        /** Nobody is looking: "ready - tap to install". */
+        WaitForUser,
+    }
+
+    fun afterSilentRefusal(interactive: Boolean, appOnScreen: Boolean): AfterRefusal =
+        if (interactive && appOnScreen) AfterRefusal.RetryWithPrompt else AfterRefusal.WaitForUser
+
+    /**
+     * Is this answer from Android about the session that is being installed right now?
+     * Starting an install abandons older sessions, and each of those answers "aborted" too; such an
+     * answer must not touch what is on screen. [currentSession] 0 = not known (the process was
+     * restarted since the commit): believe the answer.
+     */
+    fun isCurrentSession(answerSession: Int, currentSession: Int): Boolean =
+        currentSession == 0 || answerSession == currentSession
+
+    /** How long Android may stay silent after a commit before the block offers "Install" again. */
+    const val INSTALL_ANSWER_TIMEOUT_MS = 60_000L
+
+    enum class CancelReason {
+        /** He closed Android's prompt or pressed Cancel there. */
+        ByUser,
+
+        /** Android refused without asking (HyperOS answers a silent install with "Permission denied"). */
+        RefusedBySystem,
+
+        /** Anything else Android calls "aborted". */
+        Other,
+    }
+
+    fun cancelReason(message: String?): CancelReason {
+        val m = message.orEmpty().lowercase()
+        return when {
+            "permission denied" in m -> CancelReason.RefusedBySystem
+            "user rejected" in m || "user cancel" in m || "cancelled by user" in m || "canceled by user" in m -> CancelReason.ByUser
+            else -> CancelReason.Other
+        }
+    }
+
+    /** A background attempt the system stopped mid-download did not get its chance: do not count it. */
+    fun attemptsAfterSystemStop(attempts: Int): Int = (attempts - 1).coerceAtLeast(0)
+
+    /**
+     * What the update block shows when the app starts: a complete download of the newer version is
+     * waiting in the cache -> "Ready to install"; else just "Update available".
+     * (The file is verified again in full before Android gets it.)
+     */
+    fun <T : Any> restoredStatus(newer: AppRelease?, cachedFileSize: Long?, ready: (AppRelease) -> T, available: (AppRelease) -> T): T? = when {
+        newer == null -> null
+        cachedFileSize != null && cachedFileSize == newer.size && newer.size > 0 -> ready(newer)
+        else -> available(newer)
+    }
+
+    /** "34.5 of 114.3 MB" (MB = 1024 x 1024 bytes, one decimal). */
+    fun megabytes(bytes: Long): String {
+        val tenths = (bytes.coerceAtLeast(0) * 10 + 524_288) / 1_048_576
+        return "${tenths / 10}.${tenths % 10}"
+    }
+
+    /** 0..100, never 100 before the last byte, 0 when the total is unknown. */
+    fun percent(done: Long, total: Long): Int = when {
+        total <= 0 || done <= 0 -> 0
+        done >= total -> 100
+        else -> (done * 100 / total).toInt().coerceIn(0, 99)
     }
 
     /** One notification per version, ever: never nag about the same one twice. */

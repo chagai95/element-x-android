@@ -11,6 +11,7 @@
   USER_ACTION_NOT_REQUIRED and a self-update can install without a prompt where Android allows it;
   POST_NOTIFICATIONS for "Update to X ready - tap to install"; UpdateInstallActivity = where that
   notification leads (opens Android's install prompt).
+  chagai.35: ReplacedReceiver (MY_PACKAGE_REPLACED).
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -24,6 +25,14 @@
             android:launchMode="singleTask"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- chagai.35: first sign of life of the new version, so "installed" is logged and the logs are shipped. -->
+        <receiver
+            android:name=".chagai.AppUpdates$ReplacedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <receiver
             android:name=".chagai.AppUpdates$InstallStatusReceiver"
             android:exported="false">
