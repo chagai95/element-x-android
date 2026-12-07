@@ -23,7 +23,6 @@ import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
-import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -38,6 +37,7 @@ import io.element.android.features.preferences.impl.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -53,6 +53,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import java.io.File
 import java.io.RandomAccessFile
+import java.lang.ref.WeakReference
 import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.CopyOnWriteArrayList
@@ -95,20 +96,43 @@ data class AppRelease(
 }
 
 sealed interface UpdateStatus {
+    /** The newer version this state is about, if any. */
+    val release: AppRelease? get() = null
+
     data object Unknown : UpdateStatus
     data object Checking : UpdateStatus
     data object UpToDate : UpdateStatus
-    data class Available(val release: AppRelease) : UpdateStatus
-    data class Downloading(val release: AppRelease, val percent: Int) : UpdateStatus
+    data class Available(override val release: AppRelease) : UpdateStatus
+    data class Downloading(override val release: AppRelease, val doneBytes: Long, val totalBytes: Long) : UpdateStatus {
+        val percent: Int get() = UpdateRules.percent(doneBytes, totalBytes)
+    }
+
+    /** Downloaded; size, sha256 and signing certificate are being checked. */
+    data class Verifying(override val release: AppRelease) : UpdateStatus
+
+    /**
+     * Downloaded and verified, waiting for him: "Install". [note] says why it did not install by
+     * itself (he left the app, he closed Android's prompt, Android refused or did not answer).
+     */
+    data class Ready(override val release: AppRelease, val note: String? = null) : UpdateStatus
 
     /** Verified and handed to Android; the app is replaced (and closed) any moment, or Android asks. */
-    data class Installing(val release: AppRelease) : UpdateStatus
+    data class Installing(override val release: AppRelease) : UpdateStatus
+
+    /** Android's own "install this update?" prompt was opened and waits for his answer. */
+    data class Confirming(override val release: AppRelease) : UpdateStatus
 
     /** The check itself failed (no network, bad latest.json). */
     data object Failed : UpdateStatus
 
     /** A newer version exists but could not be downloaded, verified or installed. */
-    data class InstallFailed(val release: AppRelease, val message: String) : UpdateStatus
+    data class InstallFailed(override val release: AppRelease, val message: String) : UpdateStatus
+
+    /** Download / verification / hand-over is running: a second tap must not start another. */
+    val busy: Boolean get() = this is Downloading || this is Verifying || this is Installing
+
+    /** A state that a fresh look at latest.json must not wipe from the screen. */
+    val sticky: Boolean get() = this is Ready || this is Confirming || this is InstallFailed
 }
 
 /** Who installed the app and who owns its updates, as package names (null = unknown / nobody). */
@@ -151,13 +175,39 @@ object AppUpdates {
     private const val EXTRA_VERSION_CODE = "chagai.versionCode"
     private const val CACHE_DIR = "chagai-update"
     private const val CHANNEL_ID = "chagai_app_updates"
+    private const val CHANNEL_PROGRESS_ID = "chagai_app_update_progress"
     private const val NOTIFICATION_ID = 0x5550
+    private const val KEY_LAST_AT = "last_attempt_at"
+    private const val KEY_LAST_VERSION = "last_attempt_version"
+    private const val KEY_LAST_RESULT = "last_attempt_result"
+    private const val KEY_PENDING_CODE = "pending_install_code"
+    private const val KEY_PENDING_VERSION = "pending_install_version"
+    private const val KEY_SILENT_REFUSED = "silent_install_refused"
+    private const val EXTRA_SILENT = "chagai.silent"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _status = MutableStateFlow<UpdateStatus>(UpdateStatus.Unknown)
     val status: StateFlow<UpdateStatus> = _status.asStateFlow()
     private val installed = AtomicBoolean(false)
     private val installLock = Mutex()
+    private val _lastAttempt = MutableStateFlow<LastAttempt?>(null)
+
+    /** "Last update attempt: … — …" (kept across restarts). */
+    val lastAttempt: StateFlow<LastAttempt?> = _lastAttempt.asStateFlow()
+
+    /** The activity showing the "Update available" pop-up, if one is up. */
+    @Volatile private var popUpOwner: WeakReference<Activity>? = null
+
+    private fun popUpShowing() = popUpOwner?.get()?.let { !it.isFinishing && !it.isDestroyed } == true
+
+    /** The session handed to Android last; answers about older (abandoned) ones are ignored. */
+    @Volatile private var currentSession = 0
+
+    /** The session Android answered "the user has to confirm" for: a later "aborted" is then his own Cancel. */
+    @Volatile private var askedSession = 0
+
+    /** The activity on top, to open Android's install prompt from (a visible activity always may). */
+    @Volatile private var resumedActivity: WeakReference<Activity>? = null
 
     /** Class names of the app's activities that are started (visible), one entry per instance. */
     private val startedActivities = CopyOnWriteArrayList<String>()
@@ -167,7 +217,12 @@ object AppUpdates {
         if (!installed.compareAndSet(false, true)) return
         application.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityResumed(activity: Activity) {
+                resumedActivity = WeakReference(activity)
                 if (activity.javaClass.name == MAIN_ACTIVITY) checkAndMaybePrompt(activity, force = false)
+            }
+
+            override fun onActivityPaused(activity: Activity) {
+                if (resumedActivity?.get() === activity) resumedActivity = null
             }
 
             override fun onActivityStarted(activity: Activity) {
@@ -179,12 +234,56 @@ object AppUpdates {
             }
 
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
-            override fun onActivityPaused(activity: Activity) = Unit
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
             override fun onActivityDestroyed(activity: Activity) = Unit
         })
         runCatching { schedule(application) }.onFailure { UpdateTrace.warn("scheduled", "ok" to false, error = it) }
-        scope.launch { runCatching { cleanUp(application) } }
+        scope.launch {
+            runCatching { afterRestart(application) }.onFailure { UpdateTrace.warn("restore", "ok" to false, error = it) }
+            runCatching { cleanUp(application) }
+        }
+    }
+
+    /**
+     * The process started: read back "last update attempt", notice that the version handed to
+     * Android has meanwhile been installed (this is the new version's first start), and put a
+     * waiting download back on screen as "Ready to install".
+     */
+    private fun afterRestart(context: Context) {
+        val prefs = prefs(context)
+        val at = prefs.getLong(KEY_LAST_AT, 0)
+        if (at != 0L) _lastAttempt.value = LastAttempt(at, prefs.getString(KEY_LAST_VERSION, "").orEmpty(), prefs.getString(KEY_LAST_RESULT, "").orEmpty())
+        val installedCode = installedVersionCode(context)
+        val pendingCode = prefs.getLong(KEY_PENDING_CODE, 0)
+        if (pendingCode != 0L) {
+            if (installedCode / 10 >= pendingCode) {
+                val version = prefs.getString(KEY_PENDING_VERSION, "").orEmpty()
+                UpdateTrace.info("installed", "version" to version, "installedCode" to installedCode)
+                recordAttempt(context, version, context.getString(R.string.chagai_update_result_installed))
+                prefs.edit { remove(KEY_PENDING_CODE).remove(KEY_PENDING_VERSION) }
+                UpdateTrace.ship("update-installed")
+            }
+        }
+        if (_status.value != UpdateStatus.Unknown) return
+        val newer = knownNewerRelease(context)
+        val cached = newer?.let { File(cacheDir(context), "matrix-chat-${it.versionCode}.apk") }?.takeIf { it.isFile }?.length()
+        val restored = UpdateRules.restoredStatus<UpdateStatus>(newer, cached, ready = { UpdateStatus.Ready(it) }, available = { UpdateStatus.Available(it) })
+        if (restored != null && _status.compareAndSet(UpdateStatus.Unknown, restored)) {
+            UpdateTrace.info("restore", "version" to newer?.version, "state" to restored.javaClass.simpleName)
+        }
+    }
+
+    private fun recordAttempt(context: Context, version: String, result: String) {
+        val now = System.currentTimeMillis()
+        val short = result.replace('\n', ' ').take(200)
+        runCatching {
+            prefs(context).edit {
+                putLong(KEY_LAST_AT, now)
+                putString(KEY_LAST_VERSION, version)
+                putString(KEY_LAST_RESULT, short)
+            }
+        }
+        _lastAttempt.value = LastAttempt(now, version, short)
     }
 
     // ------------------------------------------------------------------ settings
@@ -234,6 +333,9 @@ object AppUpdates {
         }
     }.getOrDefault(InstallSource(null, null))
 
+    /** This phone refused an install without its prompt before (HyperOS): every update is confirmed by him. */
+    fun silentInstallRefused(context: Context): Boolean = prefs(context).getBoolean(KEY_SILENT_REFUSED, false)
+
     /** Android's "install unknown apps" switch for this app; without it every install asks first. */
     fun mayInstallPackages(context: Context): Boolean = runCatching {
         Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()
@@ -255,7 +357,10 @@ object AppUpdates {
             val snoozedUntil = prefs.getLong("snooze_${release.versionCode}", 0)
             if (System.currentTimeMillis() < snoozedUntil) return@launch
             withContext(Dispatchers.Main) {
-                if (!activity.isFinishing && !activity.isDestroyed) showDialog(activity, release)
+                // Never a second dialog on top of one that is already there (coming back from Android's prompt).
+                if (!activity.isFinishing && !activity.isDestroyed && !popUpShowing() && !UpdateProgressDialog.showing && !_status.value.busy) {
+                    showDialog(activity, release)
+                }
             }
         }
     }
@@ -265,11 +370,12 @@ object AppUpdates {
         val prefs = prefs(context)
         val now = System.currentTimeMillis()
         val current = _status.value
-        if (current is UpdateStatus.Downloading) return@withContext null
+        // An update is running: its progress stays on screen, nothing new is asked or offered.
+        if (current.busy) return@withContext null
         if (!force && now - prefs.getLong("last_check", 0) < CHECK_EVERY_MS) {
             // Recent enough; still answer from the last result so the dialog/settings agree.
             return@withContext (current as? UpdateStatus.Available)?.release
-                ?: knownNewerRelease(context)?.also { if (current !is UpdateStatus.Installing && current !is UpdateStatus.InstallFailed) _status.value = UpdateStatus.Available(it) }
+                ?: knownNewerRelease(context)?.also { if (!current.sticky) _status.value = UpdateStatus.Available(it) }
                 ?: run {
                     if (current == UpdateStatus.Unknown) _status.value = UpdateStatus.UpToDate
                     null
@@ -289,27 +395,25 @@ object AppUpdates {
         UpdateTrace.info("check", "ok" to (release != null), "latest" to release?.version, "latestCode" to release?.versionCode, "installedCode" to installedCode)
         when {
             release == null -> {
-                _status.value = UpdateStatus.Failed
+                _status.compareAndSet(UpdateStatus.Checking, if (current.sticky) current else UpdateStatus.Failed)
                 null
             }
             AppRelease.isNewer(release, installedCode) -> {
-                _status.value = UpdateStatus.Available(release)
+                // "Ready to install" / "Update failed: …" for this same version stays what it was.
+                val keep = current.sticky && current.release?.versionCode == release.versionCode
+                _status.compareAndSet(UpdateStatus.Checking, if (keep) current else UpdateStatus.Available(release))
                 release
             }
             else -> {
-                _status.value = UpdateStatus.UpToDate
+                _status.compareAndSet(UpdateStatus.Checking, UpdateStatus.UpToDate)
                 null
             }
         }
     }
 
     /** The newer release the last check found, without asking the server. */
-    fun knownNewerRelease(context: Context): AppRelease? = when (val s = _status.value) {
-        is UpdateStatus.Available -> s.release
-        is UpdateStatus.InstallFailed -> s.release
-        is UpdateStatus.Installing -> s.release
-        else -> prefs(context).getString("last_json", null)?.let(AppRelease::parse)
-    }?.takeIf { isNewer(context, it) }
+    fun knownNewerRelease(context: Context): AppRelease? =
+        (_status.value.release ?: prefs(context).getString("last_json", null)?.let(AppRelease::parse))?.takeIf { isNewer(context, it) }
 
     private fun isNewer(context: Context, release: AppRelease) = AppRelease.isNewer(release, installedVersionCode(context))
 
@@ -344,26 +448,40 @@ object AppUpdates {
         AlertDialog.Builder(activity)
             .setTitle(activity.getString(R.string.chagai_update_dialog_title, release.shortName))
             .setMessage(if (notes.isBlank()) activity.getString(R.string.chagai_update_dialog_no_notes) else notes)
-            .setPositiveButton(R.string.chagai_update_now) { _, _ -> update(activity, release) }
+            .setPositiveButton(R.string.chagai_update_now) { _, _ ->
+                update(activity, release, from = "pop-up")
+                // chagai.35: not a toast - a dialog that shows the download and every step after it.
+                runCatching { UpdateProgressDialog.show(activity, release) }
+                    .onFailure { UpdateTrace.warn("dialog", "ok" to false, error = it) }
+            }
             .setNegativeButton(R.string.chagai_update_later) { _, _ ->
                 prefs(activity).edit { putLong("snooze_${release.versionCode}", System.currentTimeMillis() + SNOOZE_MS) }
             }
+            .setOnDismissListener { popUpOwner = null }
             .show()
+        popUpOwner = WeakReference(activity)
     }
 
     // ------------------------------------------------------------------ installing
 
     /**
-     * "Update now", from the pop-up, the Settings line or the notification: download from his
-     * server, verify, hand to Android. Never opens a store app.
+     * "Update now" / "Install" / "Retry", from the pop-up, the Settings block or the notification:
+     * download from his server (or take the verified file from the cache), verify, hand to Android.
+     * Runs at once in the app's own process - no WorkManager, no network or battery condition, also
+     * on mobile data: he asked for it. Never opens a store app.
+     *
+     * The state changes **before** this returns, so whatever he tapped shows "Downloading…" at once.
      */
-    fun update(context: Context, release: AppRelease) {
+    fun update(context: Context, release: AppRelease, from: String = "settings") {
         val app = context.applicationContext
-        if (_status.value is UpdateStatus.Downloading) return
-        Toast.makeText(app, R.string.chagai_update_downloading, Toast.LENGTH_SHORT).show()
+        val before = _status.value
+        UpdateTrace.info("tap", "from" to from, "version" to release.version, "state" to before.javaClass.simpleName, "onScreen" to startedActivities.isNotEmpty())
+        if (before.busy) return
+        // Install / Retry after a first try did not get through: ask for Android's prompt outright.
+        val secondTry = before.sticky
+        _status.value = UpdateStatus.Downloading(release, 0, release.size)
         scope.launch {
-            val error = downloadVerifyInstall(app, release, interactive = true)
-            if (error != null) withContext(Dispatchers.Main) { Toast.makeText(app, error, Toast.LENGTH_LONG).show() }
+            downloadVerifyInstall(app, release, interactive = true, secondTry = secondTry)
         }
     }
 
@@ -396,7 +514,13 @@ object AppUpdates {
                 release ?: return false
                 prefs.edit { putInt(KEY_ATTEMPTS + release.versionCode, attempts + 1) }
                 UpdateTrace.info("auto", "then" to "install", "version" to release.version, "attempt" to attempts + 1)
-                downloadVerifyInstall(app, release, interactive = false)
+                try {
+                    downloadVerifyInstall(app, release, interactive = false)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    // realme, 7 Dec: five runs stopped by the system within 25 s used up all five attempts.
+                    prefs.edit { putInt(KEY_ATTEMPTS + release.versionCode, UpdateRules.attemptsAfterSystemStop(attempts + 1)) }
+                    throw e
+                }
                 return false
             }
         }
@@ -421,16 +545,28 @@ object AppUpdates {
         if (this is UpdateRules.Verdict.Rejected) throw Rejected(this)
     }
 
-    /** @return null when the APK was handed to Android, else the message for the user. */
-    private suspend fun downloadVerifyInstall(context: Context, release: AppRelease, interactive: Boolean): String? = withContext(Dispatchers.IO) {
+    /** @return null when the APK was handed to Android (or waits for him), else the message for the user. */
+    private suspend fun downloadVerifyInstall(
+        context: Context,
+        release: AppRelease,
+        interactive: Boolean,
+        secondTry: Boolean = false,
+    ): String? = withContext(Dispatchers.IO) {
         if (!installLock.tryLock()) {
             UpdateTrace.info("download-start", "skipped" to "another-update-is-running", "version" to release.version)
             return@withContext null
         }
         try {
-            _status.value = UpdateStatus.Downloading(release, 0)
+            _status.value = UpdateStatus.Downloading(release, 0, release.size)
+            if (interactive) {
+                recordAttempt(context, release.shortName, context.getString(R.string.chagai_update_result_started))
+                notifyProgress(context, UpdateScreen.of(_status.value))
+            }
             UpdateRules.checkRelease(release).orThrow()
-            val file = download(context, release)
+            val file = download(context, release, interactive)
+            _status.value = UpdateStatus.Verifying(release)
+            if (interactive) notifyProgress(context, UpdateScreen.of(_status.value))
+            UpdateTrace.info("verifying", "version" to release.version, "size" to file.length())
             val sha = sha256(file)
             UpdateTrace.info("download-done", "version" to release.version, "size" to file.length(), "sha256" to sha)
             UpdateRules.checkDownload(release, file.length(), sha).orThrow()
@@ -442,30 +578,93 @@ object AppUpdates {
                 apk = apkFacts(context, file),
             ).orThrow()
             UpdateTrace.info("verified", "version" to release.version, "size" to "ok", "sha256" to "ok", "certificate" to "same-as-installed")
-            commit(context, release, file, interactive)
-            _status.value = UpdateStatus.Installing(release)
+            val onScreen = startedActivities.isNotEmpty()
+            val silentRefused = silentInstallRefused(context)
+            when (UpdateRules.afterVerified(interactive, onScreen, silentRefused)) {
+                UpdateRules.AfterVerified.WaitForUser -> {
+                    // He left the app meanwhile (Android may only ask over a visible app), or this is
+                    // the background check on a phone that refuses silent installs: keep the file, say so.
+                    UpdateTrace.info(
+                        "ready",
+                        "version" to release.version,
+                        "why" to if (interactive) "app-not-on-screen" else "phone-refuses-silent-installs",
+                        "interactive" to interactive,
+                    )
+                    cancelProgress(context)
+                    val prefs = prefs(context)
+                    if (interactive) {
+                        _status.value = UpdateStatus.Ready(release, context.getString(R.string.chagai_update_ready_left_app))
+                        recordAttempt(context, release.shortName, context.getString(R.string.chagai_update_result_ready))
+                        notifyReady(context, release.shortName, release.versionCode)
+                    } else {
+                        _status.value = UpdateStatus.Ready(release, context.getString(R.string.chagai_update_ready_needs_you))
+                        // From here this version is his; one notification per version.
+                        val notify = UpdateRules.shouldNotify(release.versionCode, prefs.getLong(KEY_NOTIFIED, 0))
+                        prefs.edit { putLong(KEY_HANDED_TO_USER, release.versionCode) }
+                        if (notify) notifyReady(context, release.shortName, release.versionCode)
+                    }
+                    UpdateTrace.ship("update-ready")
+                }
+                UpdateRules.AfterVerified.Commit -> {
+                    _status.value = UpdateStatus.Installing(release)
+                    if (interactive) notifyProgress(context, UpdateScreen.of(_status.value))
+                    val silent = UpdateRules.askSilently(silentRefused, secondTry)
+                    val session = commit(context, release, file, interactive, silent)
+                    cancelProgress(context)
+                    if (interactive) recordAttempt(context, release.shortName, context.getString(R.string.chagai_update_result_handed_over))
+                    watchForAnswer(context, release, session, interactive)
+                }
+            }
             null
         } catch (e: Rejected) {
             // Not what latest.json promised, or not ours: throw the file away, install nothing.
             runCatching { cacheDir(context).deleteRecursively() }
             UpdateTrace.warn("rejected", "version" to release.version, "reason" to e.verdict.reason, "detail" to e.verdict.detail, "interactive" to interactive)
-            fail(context, release, context.getString(messageFor(e.verdict.reason)))
+            fail(context, release, context.getString(messageFor(e.verdict.reason)), interactive)
         } catch (e: kotlinx.coroutines.CancellationException) {
             // The system stopped the background run; the partial download stays for the next one.
             UpdateTrace.info("failed", "version" to release.version, "why" to "stopped-by-system")
+            cancelProgress(context)
             _status.value = UpdateStatus.Available(release)
             throw e
         } catch (e: Exception) {
             UpdateTrace.warn("failed", "version" to release.version, "interactive" to interactive, "why" to (e.message ?: e.javaClass.simpleName), error = e)
-            fail(context, release, context.getString(R.string.chagai_update_failed_download))
+            val detail = (e.message ?: e.javaClass.simpleName).replace('\n', ' ').take(120)
+            fail(context, release, context.getString(R.string.chagai_update_failed_download) + " ($detail)", interactive)
         } finally {
             installLock.unlock()
         }
     }
 
-    private fun fail(context: Context, release: AppRelease, message: String): String {
+    /** The reason stays in the update block (with Retry); off screen it is also a notification. */
+    private fun fail(context: Context, release: AppRelease, message: String, interactive: Boolean): String {
+        cancelProgress(context)
         _status.value = UpdateStatus.InstallFailed(release, message)
+        if (interactive) {
+            recordAttempt(context, release.shortName, context.getString(R.string.chagai_update_result_failed, message))
+            if (startedActivities.isEmpty()) notifyFailed(context, release.shortName, message)
+        }
         return context.getString(R.string.chagai_update_failed) + "\n" + message
+    }
+
+    /**
+     * Android normally answers a commit within a second or two (installed / "the user has to
+     * confirm" / failed). If nothing at all comes back and the app is still alive, do not sit on
+     * "Installing…" forever: offer Install again and say so.
+     */
+    private fun watchForAnswer(context: Context, release: AppRelease, session: Int, interactive: Boolean) {
+        scope.launch {
+            delay(UpdateRules.INSTALL_ANSWER_TIMEOUT_MS)
+            val now = _status.value
+            if (currentSession != session || now !is UpdateStatus.Installing || now.release.versionCode != release.versionCode) return@launch
+            UpdateTrace.warn("timeout", "version" to release.version, "session" to session, "afterMs" to UpdateRules.INSTALL_ANSWER_TIMEOUT_MS, "interactive" to interactive)
+            val note = context.getString(R.string.chagai_update_ready_no_answer)
+            _status.value = UpdateStatus.Ready(release, note)
+            if (interactive) {
+                recordAttempt(context, release.shortName, note)
+                if (startedActivities.isEmpty()) notifyReady(context, release.shortName, release.versionCode)
+            }
+        }
     }
 
     @StringRes
@@ -487,7 +686,7 @@ object AppUpdates {
      * an interrupted download continues where it stopped (the checksum is taken over the whole file
      * afterwards, so a bad resume cannot slip through).
      */
-    private suspend fun download(context: Context, release: AppRelease): File {
+    private suspend fun download(context: Context, release: AppRelease, interactive: Boolean): File {
         val dir = cacheDir(context).apply { mkdirs() }
         val file = File(dir, "matrix-chat-${release.versionCode}.apk")
         val part = File(dir, "matrix-chat-${release.versionCode}.apk.part")
@@ -518,6 +717,8 @@ object AppUpdates {
                     val buf = ByteArray(256 * 1024)
                     var done = from
                     var lastPercent = -1
+                    var lastShown = 0L
+                    _status.value = UpdateStatus.Downloading(release, done, release.size)
                     while (true) {
                         coroutineContext.ensureActive()
                         val n = input.read(buf)
@@ -526,10 +727,16 @@ object AppUpdates {
                         // More than announced can only be wrong; stop instead of filling the storage.
                         if (done > release.size) throw Rejected(UpdateRules.Verdict.Rejected(UpdateRules.Reason.WrongSize, "more than ${release.size} bytes"))
                         out.write(buf, 0, n)
-                        val percent = (done * 100 / release.size).toInt()
-                        if (percent != lastPercent) {
-                            lastPercent = percent
-                            _status.value = UpdateStatus.Downloading(release, percent)
+                        val now = System.currentTimeMillis()
+                        if (now - lastShown >= 200 || done == release.size) {
+                            lastShown = now
+                            val state = UpdateStatus.Downloading(release, done, release.size)
+                            _status.value = state
+                            // The notification once per percent: Android drops faster updates anyway.
+                            if (interactive && state.percent != lastPercent) {
+                                lastPercent = state.percent
+                                notifyProgress(context, UpdateScreen.of(state))
+                            }
                         }
                     }
                     out.fd.sync()
@@ -539,6 +746,7 @@ object AppUpdates {
             conn.disconnect()
         }
         check(part.renameTo(file)) { "could not move the download into place" }
+        UpdateTrace.info("download-end", "version" to release.version, "bytes" to file.length())
         return file
     }
 
@@ -595,18 +803,26 @@ object AppUpdates {
     }
 
     /** Copy the verified file into a PackageInstaller session and commit it. */
-    private fun commit(context: Context, release: AppRelease, file: File, interactive: Boolean) {
+    private fun commit(context: Context, release: AppRelease, file: File, interactive: Boolean, silent: Boolean): Int {
         val installer = context.packageManager.packageInstaller
         // An earlier session still waiting for an answer would only confuse; this one replaces it.
         runCatching { installer.mySessions.forEach { runCatching { installer.abandonSession(it.sessionId) } } }
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
             setSize(file.length())
-            // Honoured only with UPDATE_PACKAGES_WITHOUT_USER_ACTION (manifest) and when Android's
-            // other conditions hold (no other app owns the updates, "install unknown apps" allowed).
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            // NOT_REQUIRED is honoured only with UPDATE_PACKAGES_WITHOUT_USER_ACTION (manifest) and when
+            // Android's other conditions hold (no other app owns the updates, "install unknown apps"
+            // allowed). HyperOS refuses such a session outright ("Permission denied"): there, and for
+            // every second try, Android's prompt is asked for explicitly (chagai.35).
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                setRequireUserAction(
+                    if (silent) PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED else PackageInstaller.SessionParams.USER_ACTION_REQUIRED
+                )
+            }
         }
         val sessionId = installer.createSession(params)
+        // From here an "aborted" answer of an older session (abandoned above) is not about this install.
+        currentSession = sessionId
         val session = installer.openSession(sessionId)
         try {
             file.inputStream().use { input ->
@@ -617,6 +833,7 @@ object AppUpdates {
             }
             val intent = Intent(ACTION_INSTALL_STATUS).setPackage(context.packageName)
                 .putExtra(EXTRA_INTERACTIVE, interactive)
+                .putExtra(EXTRA_SILENT, silent)
                 .putExtra(EXTRA_VERSION, release.shortName)
                 .putExtra(EXTRA_VERSION_CODE, release.versionCode)
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
@@ -627,12 +844,22 @@ object AppUpdates {
                 "version" to release.version,
                 "session" to sessionId,
                 "interactive" to interactive,
+                "silent" to silent,
                 "installer" to source.installer,
                 "updateOwner" to source.updateOwner,
                 "mayInstall" to mayInstallPackages(context),
                 "sdk" to Build.VERSION.SDK_INT,
+                "onScreen" to startedActivities.isNotEmpty(),
             )
+            prefs(context).edit {
+                putLong(KEY_PENDING_CODE, release.versionCode)
+                putString(KEY_PENDING_VERSION, release.shortName)
+            }
             session.commit(pending.intentSender)
+            // The app may be replaced within seconds: ask for the log upload now (it is stored, and
+            // runs as soon as the app - old or new - is alive and online).
+            UpdateTrace.ship("update-commit")
+            return sessionId
         } catch (e: Throwable) {
             session.abandon()
             throw e
@@ -646,7 +873,9 @@ object AppUpdates {
         override fun onReceive(context: Context, intent: Intent) {
             val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
             val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+            val session = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, 0)
             val interactive = intent.getBooleanExtra(EXTRA_INTERACTIVE, true)
+            val wasSilent = intent.getBooleanExtra(EXTRA_SILENT, false)
             val versionCode = intent.getLongExtra(EXTRA_VERSION_CODE, 0)
             val version = intent.getStringExtra(EXTRA_VERSION).orEmpty()
             val prefs = prefs(context)
@@ -657,44 +886,176 @@ object AppUpdates {
                 else -> UpdateRules.InstallResult.Failed
             }
             val onScreen = startedActivities.isNotEmpty()
+            if (!UpdateRules.isCurrentSession(session, currentSession)) {
+                // An older session that the new install abandoned: not about what is on screen.
+                UpdateTrace.info("result", "stale" to true, "session" to session, "current" to currentSession, "status" to status, "message" to message)
+                return
+            }
             val then = UpdateRules.afterInstall(result, interactive, onScreen, versionCode, prefs.getLong(KEY_NOTIFIED, 0))
             val pairs = arrayOf<Pair<String, Any?>>(
                 "version" to version,
+                "session" to session,
                 "status" to status,
                 "meaning" to result,
                 "message" to message,
                 "interactive" to interactive,
+                "silent" to wasSilent,
                 "onScreen" to onScreen,
                 "then" to then,
             )
             if (result == UpdateRules.InstallResult.Failed) UpdateTrace.warn("result", *pairs) else UpdateTrace.info("result", *pairs)
 
             val release = knownNewerRelease(context)
-            if (result == UpdateRules.InstallResult.NeedsUser || result == UpdateRules.InstallResult.Failed) {
+            if (result == UpdateRules.InstallResult.NeedsUser) askedSession = session
+            if (result == UpdateRules.InstallResult.Cancelled &&
+                UpdateRules.silentRefused(wasSilent, askedUser = askedSession == session && session != 0, reason = UpdateRules.cancelReason(message))
+            ) {
+                // The phone itself refuses installs without its prompt (HyperOS). Remember it, and when
+                // he is looking, go straight on with a session that asks for the prompt.
+                prefs.edit { putBoolean(KEY_SILENT_REFUSED, true) }
+                val next = UpdateRules.afterSilentRefusal(interactive, onScreen)
+                UpdateTrace.warn("silent-refused", "version" to version, "session" to session, "then" to next)
+                if (next == UpdateRules.AfterRefusal.RetryWithPrompt && release != null) {
+                    _status.value = UpdateStatus.Installing(release)
+                    val app = context.applicationContext
+                    scope.launch { downloadVerifyInstall(app, release, interactive = true, secondTry = true) }
+                    return
+                }
+            }
+            if (UpdateRules.handsToUser(result, interactive)) {
                 // From here this version is the user's: the background check leaves it alone.
                 if (versionCode != 0L) prefs.edit { putLong(KEY_HANDED_TO_USER, versionCode) }
             }
+            cancelProgress(context)
+            var failure: String? = null
             when (result) {
-                UpdateRules.InstallResult.Failed -> if (release != null) {
-                    _status.value = UpdateStatus.InstallFailed(release, message ?: context.getString(R.string.chagai_update_failed))
+                UpdateRules.InstallResult.Failed -> {
+                    val text = message ?: context.getString(R.string.chagai_update_failed)
+                    failure = text
+                    if (release != null) _status.value = UpdateStatus.InstallFailed(release, text)
+                    recordAttempt(context, version, context.getString(R.string.chagai_update_result_failed, text))
                 }
-                UpdateRules.InstallResult.NeedsUser, UpdateRules.InstallResult.Cancelled -> if (release != null) _status.value = UpdateStatus.Available(release)
-                UpdateRules.InstallResult.Success -> Unit
+                UpdateRules.InstallResult.Cancelled -> {
+                    val note = context.getString(
+                        when (UpdateRules.cancelReason(message)) {
+                            UpdateRules.CancelReason.ByUser -> R.string.chagai_update_ready_cancelled
+                            UpdateRules.CancelReason.RefusedBySystem -> R.string.chagai_update_ready_refused
+                            UpdateRules.CancelReason.Other -> R.string.chagai_update_ready_not_installed
+                        }
+                    ) + (message?.let { " ($it)" } ?: "")
+                    if (release != null) _status.value = UpdateStatus.Ready(release, note)
+                    recordAttempt(context, version, note)
+                }
+                UpdateRules.InstallResult.NeedsUser -> Unit // decided below: prompt opened, or notification
+                UpdateRules.InstallResult.Success -> {
+                    // Normally never seen: the process is replaced before the answer arrives.
+                    recordAttempt(context, version, context.getString(R.string.chagai_update_result_installed))
+                    prefs.edit { remove(KEY_PENDING_CODE).remove(KEY_PENDING_VERSION) }
+                }
             }
             when (then) {
                 UpdateRules.AfterInstall.ShowSystemPrompt -> {
                     @Suppress("DEPRECATION")
                     val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
-                    val started = confirm != null && runCatching { context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    // From the activity on top when there is one: a visible activity may always open
+                    // another screen; a broadcast receiver is at the mercy of the vendor's rules.
+                    val top = resumedActivity?.get()?.takeIf { !it.isFinishing && !it.isDestroyed }
+                    val started = confirm != null && runCatching {
+                        if (top != null) top.startActivity(confirm) else context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
                         .onFailure { UpdateTrace.warn("prompt", "ok" to false, error = it) }
                         .isSuccess
-                    if (started) UpdateTrace.info("prompt", "ok" to true, "version" to version) else notifyReady(context, version, versionCode)
+                    if (started) {
+                        UpdateTrace.info("prompt", "ok" to true, "version" to version, "via" to if (top != null) top.javaClass.simpleName else "receiver")
+                        if (release != null) _status.value = UpdateStatus.Confirming(release)
+                        recordAttempt(context, version, context.getString(R.string.chagai_update_result_asked))
+                    } else {
+                        if (release != null) _status.value = UpdateStatus.Ready(release, context.getString(R.string.chagai_update_ready_prompt_blocked))
+                        recordAttempt(context, version, context.getString(R.string.chagai_update_ready_prompt_blocked))
+                        notifyReady(context, version, versionCode)
+                    }
                 }
-                UpdateRules.AfterInstall.Notify -> notifyReady(context, version, versionCode)
-                UpdateRules.AfterInstall.ShowError ->
-                    Toast.makeText(context, context.getString(R.string.chagai_update_failed) + (message?.let { "\n$it" } ?: ""), Toast.LENGTH_LONG).show()
-                UpdateRules.AfterInstall.Nothing -> Unit
+                UpdateRules.AfterInstall.Notify -> {
+                    if (failure != null) {
+                        notifyFailed(context, version, failure)
+                        if (versionCode != 0L) prefs.edit { putLong(KEY_NOTIFIED, versionCode) }
+                    } else {
+                        if (result == UpdateRules.InstallResult.NeedsUser) {
+                            if (release != null) _status.value = UpdateStatus.Ready(release, context.getString(R.string.chagai_update_ready_needs_you))
+                            if (interactive) recordAttempt(context, version, context.getString(R.string.chagai_update_result_ready))
+                        }
+                        notifyReady(context, version, versionCode)
+                    }
+                }
+                // The reason is in the update block and the progress dialog, with Retry; no toast.
+                UpdateRules.AfterInstall.ShowError -> Unit
+                UpdateRules.AfterInstall.Nothing -> if (result == UpdateRules.InstallResult.NeedsUser && release != null) {
+                    // A background install Android wants confirmed, already notified for this version.
+                    _status.value = UpdateStatus.Ready(release, context.getString(R.string.chagai_update_ready_needs_you))
+                }
             }
+            if (result != UpdateRules.InstallResult.Success) UpdateTrace.ship("update-result")
+        }
+    }
+
+    /** Fork (chagai.35): the app was replaced by a newer build - start the process so the result is logged and shipped. */
+    class ReplacedReceiver : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+            // Application.onCreate → onProcessStart → afterRestart did the work; this line is the witness.
+            UpdateTrace.info("replaced", "installedCode" to runCatching { installedVersionCode(context) }.getOrNull())
+        }
+    }
+
+    private fun openUpdateScreen(context: Context): PendingIntent = PendingIntent.getActivity(
+        context,
+        0,
+        Intent(context, UpdateInstallActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    private fun ensureChannels(manager: NotificationManagerCompat, context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, context.getString(R.string.chagai_update_channel), NotificationManager.IMPORTANCE_DEFAULT)
+        )
+        // Progress: silent, no pop-up.
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_PROGRESS_ID, context.getString(R.string.chagai_update_channel_progress), NotificationManager.IMPORTANCE_LOW)
+        )
+    }
+
+    /** While "Update now" runs: an ongoing notification with the same bar and text as the block. */
+    @SuppressLint("MissingPermission") // POST_NOTIFICATIONS: checked with areNotificationsEnabled()
+    private fun notifyProgress(context: Context, screen: UpdateScreen) {
+        runCatching {
+            val manager = NotificationManagerCompat.from(context)
+            if (!manager.areNotificationsEnabled()) return
+            ensureChannels(manager, context)
+            val builder = NotificationCompat.Builder(context, CHANNEL_PROGRESS_ID)
+                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setContentTitle(UpdateTexts.headline(context, screen))
+                .setContentText(UpdateTexts.detail(context, screen))
+                .setContentIntent(openUpdateScreen(context))
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setSilent(true)
+            when (val bar = screen.bar) {
+                is UpdateScreen.Bar.Percent -> builder.setProgress(100, bar.percent, false)
+                UpdateScreen.Bar.Busy -> builder.setProgress(0, 0, true)
+                UpdateScreen.Bar.None -> Unit
+            }
+            manager.notify(NOTIFICATION_ID, builder.build())
+        }
+    }
+
+    /** Only the ongoing progress notification; "ready" / "failed" stay until tapped. */
+    private fun cancelProgress(context: Context) {
+        runCatching {
+            val system = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val ours = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+                system.activeNotifications.any { it.id == NOTIFICATION_ID && it.notification.channelId == CHANNEL_PROGRESS_ID }
+            if (ours) system.cancel(NOTIFICATION_ID)
         }
     }
 
@@ -703,29 +1064,41 @@ object AppUpdates {
     private fun notifyReady(context: Context, version: String, versionCode: Long) {
         runCatching {
             val manager = NotificationManagerCompat.from(context)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                manager.createNotificationChannel(
-                    NotificationChannel(CHANNEL_ID, context.getString(R.string.chagai_update_channel), NotificationManager.IMPORTANCE_DEFAULT)
-                )
-            }
-            val open = PendingIntent.getActivity(
-                context,
-                0,
-                Intent(context, UpdateInstallActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
+            ensureChannels(manager, context)
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.stat_sys_download_done)
                 .setContentTitle(context.getString(R.string.chagai_update_notification_title))
                 .setContentText(context.getString(R.string.chagai_update_notification_text, version))
-                .setContentIntent(open)
+                .setContentIntent(openUpdateScreen(context))
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(true)
                 .build()
             val enabled = manager.areNotificationsEnabled()
             if (enabled) manager.notify(NOTIFICATION_ID, notification)
             if (versionCode != 0L) prefs(context).edit { putLong(KEY_NOTIFIED, versionCode) }
-            UpdateTrace.info("notify", "version" to version, "notificationsEnabled" to enabled)
+            UpdateTrace.info("notify", "kind" to "ready", "version" to version, "notificationsEnabled" to enabled)
+        }.onFailure { UpdateTrace.warn("notify", "ok" to false, "version" to version, error = it) }
+    }
+
+    /** "Update to X failed: reason - tap to retry" → [UpdateInstallActivity] (shows the reason, Retry). */
+    @SuppressLint("MissingPermission") // POST_NOTIFICATIONS: checked with areNotificationsEnabled()
+    private fun notifyFailed(context: Context, version: String, reason: String) {
+        runCatching {
+            val manager = NotificationManagerCompat.from(context)
+            ensureChannels(manager, context)
+            val text = context.getString(R.string.chagai_update_notification_failed, version, reason)
+            val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.stat_notify_error)
+                .setContentTitle(context.getString(R.string.chagai_update_notification_title))
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setContentIntent(openUpdateScreen(context))
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .build()
+            val enabled = manager.areNotificationsEnabled()
+            if (enabled) manager.notify(NOTIFICATION_ID, notification)
+            UpdateTrace.info("notify", "kind" to "failed", "version" to version, "notificationsEnabled" to enabled)
         }.onFailure { UpdateTrace.warn("notify", "ok" to false, "version" to version, error = it) }
     }
 

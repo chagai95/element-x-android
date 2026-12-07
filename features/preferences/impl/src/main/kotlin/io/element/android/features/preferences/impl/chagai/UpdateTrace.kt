@@ -17,7 +17,9 @@ import timber.log.Timber
  *
  * Steps: `scheduled`, `check`, `auto` (the background decision, `then=`), `download-start`,
  * `download-done`, `verified`, `rejected` (`reason=`), `commit`, `result` (`status=`, `then=`),
- * `notify`, `prompt`, `failed`, `cleanup`.
+ * `notify`, `prompt`, `failed`, `cleanup`; chagai.35: `tap` (`from=`), `verifying`, `download-end`,
+ * `ready` (verified, waiting for him), `timeout` (Android did not answer), `installed` / `replaced`
+ * (first start of the new version), `restore`, `dialog`.
  */
 object UpdateTrace {
     private const val TAG = "UpdateTrace"
@@ -27,6 +29,11 @@ object UpdateTrace {
     fun warn(step: String, vararg pairs: Pair<String, Any?>, error: Throwable? = null) {
         Timber.tag(TAG).w(error, line(step, pairs))
         runCatching { LiveLogHooks.notable("update-failed") }
+    }
+
+    /** chagai.35: an update attempt ended (or the app is about to be replaced): ship the logs now, not at the next quarter hour. */
+    fun ship(reason: String) {
+        runCatching { LiveLogHooks.notable(reason) }
     }
 
     internal fun line(step: String, pairs: Array<out Pair<String, Any?>>): String = buildString {
