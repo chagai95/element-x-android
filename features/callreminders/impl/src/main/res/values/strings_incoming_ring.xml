@@ -26,6 +26,8 @@
     <string name="incoming_ring_app_missing">%1$s isn\'t installed on this phone</string>
     <string name="incoming_ring_missed_title">Missed: %1$s</string>
     <string name="incoming_ring_channel_missed">Missed website visitors and calls</string>
+    <string name="incoming_ring_channel_call">Website visitors and calls (when the ring service cannot start)</string>
+    <string name="incoming_ring_channel_call_description">Rings with the phone\'s ringtone at the ring volume. Only used when Android refuses to start the normal ring.</string>
     <string name="incoming_ring_channel_missed_description">What is left on screen when a "ring like a call" was not answered.</string>
     <string name="incoming_ring_settings_title">Calls and website visitors</string>
     <string name="incoming_ring_setting_bridged">Ring for WhatsApp, Telegram, Signal and other bridged calls</string>

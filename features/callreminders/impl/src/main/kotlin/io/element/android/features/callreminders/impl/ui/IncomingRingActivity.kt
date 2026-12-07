@@ -18,11 +18,12 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.theme.Theme
 import io.element.android.features.callreminders.impl.incoming.IncomingRing
+import io.element.android.features.callreminders.impl.incoming.IncomingRingScreenRules
 import io.element.android.features.callreminders.impl.incoming.IncomingRinger
-import io.element.android.features.callreminders.impl.ring.AlarmRingService
 import timber.log.Timber
 
 /**
@@ -37,6 +38,9 @@ import timber.log.Timber
 class IncomingRingActivity : AppCompatActivity() {
     private var ring: IncomingRing? = null
 
+    /** The ring this screen was last opened for; replaced by [onNewIntent] (the activity is singleTask). */
+    private val openedRing = mutableStateOf<IncomingRing?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         showOverLockScreen()
@@ -47,6 +51,7 @@ class IncomingRingActivity : AppCompatActivity() {
             return
         }
         ring = opened
+        openedRing.value = opened
         // From the notification's "Open call" / "Open <App>" button: do it straight away.
         if (intent?.getBooleanExtra(EXTRA_PERFORM_PRIMARY, false) == true) {
             IncomingRinger.performPrimary(this, opened) { finish() }
@@ -59,18 +64,24 @@ class IncomingRingActivity : AppCompatActivity() {
             // half-awake, often in the dark, and the green/red buttons carry on dark best.
             ElementTheme(theme = Theme.Dark, lightStatusBar = false) {
                 val state by IncomingRinger.state.collectAsState()
+                // chagai.34: whatever ring ended, this screen closes. It used to close only for the
+                // ring it was opened for — so when another ring had replaced that one, the screen
+                // stayed up for good, and its Dismiss dismissed a ring that no longer existed.
                 LaunchedEffect(state) {
-                    if (state is IncomingRinger.State.Ended && (state as IncomingRinger.State.Ended).ringId == opened.id) finish()
+                    if (state is IncomingRinger.State.Ended) finish()
                 }
-                // An early ring (started from the push alone) is filled in when its message is
-                // fetched: always show the latest version of this ring.
-                val shown = (state as? IncomingRinger.State.Ringing)?.ring?.takeIf { it.id == opened.id } ?: opened
+                // Always show, and act on, the ring that is going NOW: an early ring is filled in
+                // when its message is fetched, a follow-up is folded in, a new ring replaces it.
+                val shown = IncomingRingScreenRules.shown(
+                    going = (state as? IncomingRinger.State.Ringing)?.ring,
+                    opened = openedRing.value ?: opened,
+                )
                 LaunchedEffect(shown) { ring = shown }
                 val unlockWait by IncomingRinger.unlockWait.collectAsState()
-                val waiting = unlockWait?.takeIf { it.ringId == opened.id }
+                val waiting = unlockWait?.takeIf { it.ringId == shown.id }
                 IncomingRingScreen(
                     title = IncomingRinger.title(this, shown),
-                    subtitle = IncomingRinger.subtitle(this, shown),
+                    subtitle = IncomingRingScreenRules.subtitle(IncomingRinger.subtitle(this, shown), shown.detail),
                     ring = shown,
                     primaryLabel = IncomingRinger.primaryLabel(this, shown),
                     unlockLabel = waiting?.let { IncomingRinger.unlockLabel(this, shown, it) },
@@ -85,10 +96,32 @@ class IncomingRingActivity : AppCompatActivity() {
         }
     }
 
-    /** A volume key silences the ring and keeps the screen, as on any incoming call. */
+    /**
+     * The activity is `singleTask`: while the call screen is up, a tap on the ring notification
+     * arrives *here*, not in [onCreate]. Without this the notification's "Open call" button did
+     * nothing as long as the call screen was showing (chagai.33 and older).
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val asked = IncomingRing.readFrom(intent) ?: return
+        // The ring may have been filled in or folded since that notification was built.
+        val latest = (IncomingRinger.state.value as? IncomingRinger.State.Ringing)?.ring ?: asked
+        openedRing.value = latest
+        ring = latest
+        if (intent.getBooleanExtra(EXTRA_PERFORM_PRIMARY, false)) {
+            IncomingRinger.performPrimary(this, latest) { finish() }
+        }
+    }
+
+    /**
+     * A volume key silences the ring and keeps the screen, as on any incoming call. Only the noise
+     * stops: the notification, the buttons and the 40-second limit stay (chagai.33 and older
+     * stopped the whole service here, and the time limit with it — the screen then never closed).
+     */
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
-            AlarmRingService.stopIncoming(this)
+            IncomingRinger.silence(this)
             return true
         }
         return super.onKeyDown(keyCode, event)

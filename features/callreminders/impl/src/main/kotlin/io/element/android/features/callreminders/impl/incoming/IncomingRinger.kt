@@ -148,11 +148,72 @@ object IncomingRinger {
 
     @Synchronized
     private fun noteHandled(ring: IncomingRing) {
-        handledAt[ring.roomId] = System.currentTimeMillis()
+        handledAt[IncomingRingDecider.callerKey(ring)] = System.currentTimeMillis()
     }
 
     @Synchronized
-    private fun handledAtFor(roomId: String): Long? = handledAt[roomId]
+    private fun handledAtFor(ring: IncomingRing): Long? = handledAt[IncomingRingDecider.callerKey(ring)]
+
+    // -------------------------------------------------------------------------------------------
+    // the hard time limit, and silencing (chagai.34)
+    // -------------------------------------------------------------------------------------------
+
+    /**
+     * The ring is being rung by the insistent *notification* (the service could not be started),
+     * not by [AlarmRingService]. Then there is no service to stop, pause or time out: this object
+     * does all three itself by re-posting or cancelling the notification.
+     */
+    @Volatile
+    private var ringsByNotification = false
+
+    /** He silenced this ring (a volume key): a cancelled unlock must not bring the sound back. */
+    @Volatile
+    private var silencedByUser = false
+
+    /**
+     * **Every ring ends.** The service has its own 40-second timer, but that timer dies with the
+     * service — and the service is stopped by a volume key, and never started at all on the
+     * fallback path. So the limit is also kept here, on the main thread, for every ring: when it
+     * runs out and that ring is still going, everything is taken down and "Missed" is posted.
+     * A ring that ended any other way finds nothing to do.
+     */
+    private fun armDeadline(context: Context, ringId: String) {
+        val appContext = context.applicationContext
+        mainHandler.postDelayed(
+            {
+                val going = current(ringId) ?: return@postDelayed
+                trace("deadline", going, "why=still-ringing-after-${RoomRingModes.RING_SECONDS}s")
+                AlarmRingService.stopIncoming(appContext)
+                onTimedOut(appContext, going)
+            },
+            RoomRingModes.RING_SECONDS * 1_000L + DEADLINE_GRACE_MILLIS,
+        )
+    }
+
+    /** A volume key: the noise stops, the call screen, its buttons and the time limit stay. */
+    fun silence(context: Context) {
+        val ring = (state.value as? State.Ringing)?.ring ?: return
+        silencedByUser = true
+        pauseSound(context, ring)
+        trace("silenced", ring, "by=volume-key")
+    }
+
+    /** Sound off, everything else kept — whichever of the service and the notification is ringing. */
+    private fun pauseSound(context: Context, ring: IncomingRing) {
+        if (ringsByNotification) {
+            // Re-posted on the silent channel: the same notification, buttons and all, without noise.
+            runCatching {
+                NotificationManagerCompat.from(context).notify(RING_NOTIFICATION_ID, buildRingNotification(context, ring, silent = true))
+            }
+        } else {
+            AlarmRingService.pauseIncoming(context)
+        }
+    }
+
+    private fun resumeSound(context: Context, ring: IncomingRing) {
+        if (silencedByUser) return
+        if (ringsByNotification) showFallback(context, ring) else AlarmRingService.resumeIncoming(context)
+    }
 
     /** Replace the ring that is going with [ring] (same id) and refresh its notification. */
     private fun update(context: Context, ring: IncomingRing, step: String) {
@@ -205,8 +266,10 @@ object IncomingRinger {
         // The same chat is already ringing: fold this message into that ring instead of starting a
         // second one (which replaced the notification with a link-less placeholder: the vanishing
         // "Open link", chagai.23 and older).
+        // "The same caller" is the same chat — or the website, whichever chat it wrote into: one tap
+        // on "Ring my phone" must be one ring (IncomingRingDecider.sameCaller).
         val going = (state.value as? State.Ringing)?.ring
-        if (going != null && going.roomId == ring.roomId && going.sessionId == ring.sessionId) {
+        if (going != null && IncomingRingDecider.sameCaller(going, ring)) {
             synchronized(this) { absorbed[ring.id] = going.id }
             trace("absorbed", ring, "into=${going.id}")
             update(context, IncomingRingDecider.absorb(going, ring), "absorbed-updated")
@@ -215,7 +278,7 @@ object IncomingRinger {
         // He has just answered or dismissed a call in this chat: its follow-up does not ring again,
         // and is marked read with the rest (see IncomingRingDecider.isQuietAfterHandled).
         if (ring.kind != IncomingRing.Kind.BridgedCall &&
-            IncomingRingDecider.isQuietAfterHandled(handledAtFor(ring.roomId), System.currentTimeMillis())) {
+            IncomingRingDecider.isQuietAfterHandled(handledAtFor(ring), System.currentTimeMillis())) {
             trace("skipped", ring, "why=just-handled")
             MarkChatRead.send(context, ring)
             return
@@ -223,8 +286,11 @@ object IncomingRinger {
         synchronized(this) { absorbed.clear() }
         // A new ring replaces whatever was ringing, and with it a wait for that ring's unlock.
         if (_unlockWait.value?.duringRing == true) _unlockWait.value = null
+        ringsByNotification = false
+        silencedByUser = false
         _state.value = State.Ringing(ring)
-        trace("decided", ring)
+        trace("decided", ring, "sound=${if (IncomingRingDecider.ringsLikePhoneCall(ring.kind)) "ringtone" else "alarm-tone"}")
+        armDeadline(context, ring.id)
         if (AlarmRingService.ringIncoming(context, ring)) {
             trace("service-started", ring)
         } else {
@@ -241,7 +307,7 @@ object IncomingRinger {
     /** Called from the exact-alarm trampoline, where a foreground-service start is allowed. */
     fun startFromAlarm(context: Context, alarmRing: IncomingRing) {
         val going = (state.value as? State.Ringing)?.ring
-        if (going != null && going.id != alarmRing.id && going.roomId == alarmRing.roomId) {
+        if (going != null && going.id != alarmRing.id && IncomingRingDecider.sameCaller(going, alarmRing)) {
             // The ring this alarm was armed for has had a follow-up folded into it, or was
             // replaced: ring with what is going now, never overwrite it with the older one.
             val started = AlarmRingService.ringIncoming(context, going)
@@ -292,6 +358,7 @@ object IncomingRinger {
         val ringing = (state.value as? State.Ringing)?.ring
         AlarmRingService.stopIncoming(context)
         NotificationManagerCompat.from(context).cancel(RING_NOTIFICATION_ID)
+        ringsByNotification = false
         synchronized(this) { absorbed.clear() }
         // Only a wait that belongs to a ring ends with it; one from the Missed notification has
         // no ring and is not this stop's business.
@@ -302,6 +369,7 @@ object IncomingRinger {
     /** Nobody answered: stop, and leave a quiet notification behind that still offers the link. */
     fun onTimedOut(context: Context, ring: IncomingRing) {
         NotificationManagerCompat.from(context).cancel(RING_NOTIFICATION_ID)
+        ringsByNotification = false
         showMissed(context, ring)
         synchronized(this) { absorbed.clear() }
         // Ran out while the lock screen was up: the wait is over, a late unlock opens nothing
@@ -389,7 +457,7 @@ object IncomingRinger {
             duringRing = current(ring.id) != null,
         )
         _unlockWait.value = wait
-        if (wait.duringRing) AlarmRingService.pauseIncoming(activity)
+        if (wait.duringRing) pauseSound(activity, ring)
         trace("unlock-wait", ring, "target=${target.name} duringRing=${wait.duringRing}")
         val answer = { outcome: IncomingRingUnlock.Outcome -> resolveUnlock(activity, ring, wait.token, outcome, onDone) }
         runCatching {
@@ -468,7 +536,7 @@ object IncomingRinger {
                 }
                 onDone()
             }
-            IncomingRingUnlock.Resolution.ResumeRinging -> AlarmRingService.resumeIncoming(activity)
+            IncomingRingUnlock.Resolution.ResumeRinging -> resumeSound(activity, ring)
             IncomingRingUnlock.Resolution.Close -> onDone()
             IncomingRingUnlock.Resolution.Nothing -> Unit
         }
@@ -616,9 +684,12 @@ object IncomingRinger {
             IncomingRingActivity.intent(context, ring),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        // The fallback (the notification itself rings): a call rings on the ringtone channel, at
+        // the ring volume; a chat set to ring keeps the loud alarm channel.
+        val loudChannel = if (IncomingRingDecider.ringsLikePhoneCall(ring.kind)) ensureCallFallbackChannel(context) else CallReminderNotifications.CHANNEL_LOUD
         val builder = NotificationCompat.Builder(
             context,
-            if (silent) CallReminderNotifications.CHANNEL_RING else CallReminderNotifications.CHANNEL_LOUD,
+            if (silent) CallReminderNotifications.CHANNEL_RING else loudChannel,
         )
             .setSmallIcon(DesignR.drawable.ic_notification)
             .setCategory(NotificationCompat.CATEGORY_CALL)
@@ -636,6 +707,8 @@ object IncomingRinger {
             .setTimeoutAfter(RING_TIMEOUT_GRACE_MILLIS)
         // NOT setSilent(): see CallReminderNotifications — it suppresses the full-screen intent.
         if (silent) builder.setSound(null).setVibrate(null).setDefaults(0)
+        // Who is ringing (a website ring): readable by pulling the notification down.
+        ring.detail?.let { builder.setStyle(NotificationCompat.BigTextStyle().bigText(subtitle(context, ring) + "\n" + it)) }
 
         primaryLabel(context, ring)?.let { label ->
             builder.addAction(
@@ -656,6 +729,7 @@ object IncomingRinger {
     }
 
     private fun showFallback(context: Context, ring: IncomingRing) {
+        ringsByNotification = true
         runCatching {
             NotificationManagerCompat.from(context).notify(RING_NOTIFICATION_ID, buildRingNotification(context, ring, silent = false))
         }.onFailure { Timber.tag(TAG).e(it, "Could not post the ring notification") }
@@ -674,6 +748,7 @@ object IncomingRinger {
             .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
             .setContentTitle(context.getString(R.string.incoming_ring_missed_title, title(context, ring)))
             .setContentText(subtitle(context, ring))
+            .apply { ring.detail?.let { setStyle(NotificationCompat.BigTextStyle().bigText(subtitle(context, ring) + "\n" + it)) } }
             .setWhen(ring.receivedAtMillis.takeIf { it > 0 } ?: System.currentTimeMillis())
             .setShowWhen(true)
             .setAutoCancel(true)
@@ -717,10 +792,39 @@ object IncomingRinger {
         )
     }
 
+    /**
+     * The channel the *fallback* ring of a call uses (no service, the notification rings by
+     * itself): the phone's ringtone with ringtone audio attributes, so it follows the ring volume
+     * and the silent switch like any call. Created on first use.
+     */
+    private fun ensureCallFallbackChannel(context: Context): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return CallReminderNotifications.CHANNEL_LOUD
+        val manager = context.getSystemService<NotificationManager>() ?: return CallReminderNotifications.CHANNEL_LOUD
+        if (manager.getNotificationChannel(CHANNEL_CALL_FALLBACK) == null) {
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_CALL_FALLBACK, context.getString(R.string.incoming_ring_channel_call), NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = context.getString(R.string.incoming_ring_channel_call_description)
+                    setSound(
+                        android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE),
+                        android.media.AudioAttributes.Builder()
+                            .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build(),
+                    )
+                    enableVibration(true)
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                }
+            )
+        }
+        return CHANNEL_CALL_FALLBACK
+    }
+
+    const val CHANNEL_CALL_FALLBACK = "incoming_ring_call"
+    private const val DEADLINE_GRACE_MILLIS = 3_000L
     private const val TAG = "IncomingRing"
     private const val MAX_BODY_CHARS = 280
     private const val BRAND_GREEN = 0xFF0DBD8B.toInt()
 
     /** The ring notification removes itself even if every other path failed. */
-    private const val RING_TIMEOUT_GRACE_MILLIS = 120_000L
+    private const val RING_TIMEOUT_GRACE_MILLIS = RoomRingModes.RING_SECONDS * 1_000L + 20_000L
 }

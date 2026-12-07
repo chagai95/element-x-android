@@ -43,6 +43,12 @@ data class IncomingRing(
      * fetched message either fills them in or, if it turns out not to ring, stops it.
      */
     val early: Boolean = false,
+    /**
+     * Who is ringing, for a ring the website asked for (chagai.34): the lines the server put into
+     * its ring request — time and place, visit count, IP address, where they came from, the
+     * browser. Shown under the subtitle on the call screen and in the expanded notification.
+     */
+    val detail: String? = null,
 ) {
     enum class Kind {
         /** The website's callbot: "someone is on chagai.website and wants to talk". */
@@ -71,6 +77,7 @@ data class IncomingRing(
         putExtra(X_APP_LINK, appLink)
         putExtra(X_AT, receivedAtMillis)
         putExtra(X_EARLY, early)
+        putExtra(X_DETAIL, detail)
     }
 
     companion object {
@@ -86,6 +93,7 @@ data class IncomingRing(
         private const val X_APP_LINK = "incoming_ring_app_link"
         private const val X_AT = "incoming_ring_at"
         private const val X_EARLY = "incoming_ring_early"
+        private const val X_DETAIL = "incoming_ring_detail"
 
         fun readFrom(intent: Intent?): IncomingRing? {
             intent ?: return null
@@ -104,6 +112,7 @@ data class IncomingRing(
                 appLink = intent.getStringExtra(X_APP_LINK),
                 receivedAtMillis = intent.getLongExtra(X_AT, 0L),
                 early = intent.getBooleanExtra(X_EARLY, false),
+                detail = intent.getStringExtra(X_DETAIL),
             )
         }
     }
