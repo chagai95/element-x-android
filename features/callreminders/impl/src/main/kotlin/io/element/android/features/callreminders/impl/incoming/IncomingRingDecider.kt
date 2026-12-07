@@ -166,7 +166,29 @@ object IncomingRingDecider {
         linkUrl = next.linkUrl ?: current.linkUrl,
         bridge = next.bridge ?: current.bridge,
         appLink = next.appLink ?: current.appLink,
+        detail = next.detail ?: current.detail,
     )
+
+    /**
+     * Which rings are **one caller**. A chat is one caller. And *the website* is one caller however
+     * many chats it writes into: one tap on "Ring my phone" posts into the visitors chat and sends
+     * the ring request into the ring chat, and that must be one ring, not two (chagai.34).
+     */
+    fun callerKey(ring: IncomingRing): String =
+        if (ring.kind == IncomingRing.Kind.WebsiteVisitor) ring.sessionId + "|website" else ring.sessionId + "|" + ring.roomId
+
+    /** [next] arrives while [going] rings: the same caller is folded in ([absorb]), anyone else replaces it. */
+    fun sameCaller(going: IncomingRing, next: IncomingRing): Boolean =
+        going.sessionId == next.sessionId && (going.roomId == next.roomId || callerKey(going) == callerKey(next))
+
+    /**
+     * Rings like a **phone call**: the phone's own ringtone on the ring stream, at the ring volume,
+     * silent when the phone is on silent. True for a bridged call (always was) and, since chagai.34,
+     * for a website visitor — "someone wants to talk" is a call, not an alarm. A message in a chat
+     * set to "Ring like a call" keeps the loud alarm tone the user asked that chat to wake them with.
+     */
+    fun ringsLikePhoneCall(kind: IncomingRing.Kind): Boolean =
+        kind == IncomingRing.Kind.BridgedCall || kind == IncomingRing.Kind.WebsiteVisitor
 
     /**
      * After he *answered* (Open …) or dismissed a ring, the same chat does not ring again for

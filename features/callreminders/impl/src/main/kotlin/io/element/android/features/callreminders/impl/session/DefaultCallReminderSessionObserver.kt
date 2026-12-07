@@ -73,6 +73,8 @@ class DefaultCallReminderSessionObserver(
         coroutineScope.launch {
             CallReminderNotifications.ensureChannels(context)
             store.prune()
+            // chagai.34: website rings are calls now; close the ones older versions left as alarms.
+            RemoteRing.retireLegacyWebsiteAlarms(context)
             // The system drops alarms on reboot and on update; this is the cheapest moment to
             // notice that and put them back.
             scheduler.rescheduleAll(store)

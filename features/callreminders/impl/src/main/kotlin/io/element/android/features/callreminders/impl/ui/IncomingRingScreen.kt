@@ -146,7 +146,8 @@ fun IncomingRingScreen(
                     style = ElementTheme.typography.fontBodyLgRegular,
                     color = Color.White.copy(alpha = 0.78f),
                     textAlign = TextAlign.Center,
-                    maxLines = 4,
+                    // A website ring adds who is ringing under "and wants to talk" (up to 6 lines).
+                    maxLines = 8,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.widthIn(max = 440.dp),
                 )

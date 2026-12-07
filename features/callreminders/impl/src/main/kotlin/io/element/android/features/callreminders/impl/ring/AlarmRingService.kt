@@ -29,6 +29,7 @@ import android.os.VibratorManager
 import androidx.core.content.getSystemService
 import io.element.android.features.callreminders.api.ringmode.RoomRingModes
 import io.element.android.features.callreminders.impl.incoming.IncomingRing
+import io.element.android.features.callreminders.impl.incoming.IncomingRingDecider
 import io.element.android.features.callreminders.impl.incoming.IncomingRinger
 import io.element.android.features.callreminders.impl.model.CallReminder
 import io.element.android.features.callreminders.impl.notifications.CallReminderNotifications
@@ -216,9 +217,10 @@ class AlarmRingService : Service() {
      *
      * Same machinery as a reminder — foreground notification first, wake lock, looped tone,
      * vibration — but bounded: it gives up after [RoomRingModes.RING_SECONDS] and leaves a
-     * quiet "missed" notification. A bridged call rings like a *phone call* (the ringtone, on the
-     * ring stream, so silent mode silences it); a website visitor or a ringing chat rings like the
-     * reminder alarm, because the user explicitly asked that chat to wake them.
+     * quiet "missed" notification. A bridged call and (since chagai.34) a website visitor ring
+     * like a *phone call* (the ringtone, on the ring stream, at the ring volume, so silent mode
+     * silences it); a message in a chat set to ring rings like the reminder alarm, because the
+     * user explicitly asked that chat to wake them.
      */
     private fun startIncoming(intent: Intent) {
         val ring = IncomingRing.readFrom(intent) ?: return stopSelf()
@@ -253,14 +255,15 @@ class AlarmRingService : Service() {
         }
 
         val settings = CallReminderSettings.get(this)
-        val asPhoneCall = ring.kind == IncomingRing.Kind.BridgedCall
+        // chagai.34: a website visitor is a call too (ringtone, ring volume), see ringsLikePhoneCall.
+        val asPhoneCall = IncomingRingDecider.ringsLikePhoneCall(ring.kind)
         val ringMillis = RoomRingModes.RING_SECONDS * 1_000L
         acquireWakeLock(settings, ringMillis + GRACE_MILLIS)
         // A call rings at full volume from the first second, like the phone's own: the reminders'
         // fade-in (10 s from 40 % by default) made an incoming call sound as if it arrived late.
         startAudio(settings, gentle = false, asPhoneCall = asPhoneCall, fadeIn = false)
         startVibration(settings, gentle = false, asPhoneCall = asPhoneCall)
-        IncomingRinger.trace("sound-on", ring)
+        IncomingRinger.trace("sound-on", ring, "as=${if (asPhoneCall) "phone-call(ringtone, ring volume)" else "alarm-tone"}")
         handler.postDelayed(
             {
                 val started = ringingIncoming ?: return@postDelayed
@@ -306,7 +309,7 @@ class AlarmRingService : Service() {
         }
         if (player != null) return
         val settings = CallReminderSettings.get(this)
-        val asPhoneCall = ring.kind == IncomingRing.Kind.BridgedCall
+        val asPhoneCall = IncomingRingDecider.ringsLikePhoneCall(ring.kind)
         startAudio(settings, gentle = false, asPhoneCall = asPhoneCall, fadeIn = false)
         startVibration(settings, gentle = false, asPhoneCall = asPhoneCall)
         IncomingRinger.trace("sound-resumed", ring)
