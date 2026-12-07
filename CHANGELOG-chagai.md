@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.34 — 2026-12-07
+
+- Ring my phone on the website now rings like a call: ringtone at ring volume, Open call and Dismiss, stops by itself after 40 seconds, rings once. Shows who rang. Reminder alarms unchanged.
+
 ## 26.09.4-chagai.33 — 2026-12-06
 
 - The chat list now shows the transcript of a voice message: a chat whose latest message is a voice message reads "🎤 the text" instead of "Voice message" (in a group "Name: 🎤 the text"), also for audio and video messages and for your own. The list still appears at once; the text comes from the phone when it is already there, otherwise from your server within a minute or two of a new message. Switch in Settings > Transcription & translation > "Show transcripts in the chat list" (on by default).
