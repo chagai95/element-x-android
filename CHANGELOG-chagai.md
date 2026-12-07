@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.35 — 2026-12-07
+
+- Update now shows what it is doing: a progress bar with MB and percent, then checking, installing, and a clear reason with a Retry or Install button if anything stops it. Fixes the Xiaomi case where the phone refused the install and the app showed nothing. Adds a Last update attempt line.
+
 ## 26.09.4-chagai.34 — 2026-12-07
 
 - Ring my phone on the website now rings like a call: ringtone at ring volume, Open call and Dismiss, stops by itself after 40 seconds, rings once. Shows who rang. Reminder alarms unchanged.
