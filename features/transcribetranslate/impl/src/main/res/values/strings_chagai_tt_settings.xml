@@ -25,8 +25,10 @@
     <string name="chagai_tt_settings_global_auto_description">Other people\'s messages are translated by themselves. A chat\'s own setting (in its details) wins.</string>
     <string name="chagai_tt_settings_reset_rooms">Reset %1$d chats to this setting</string>
     <string name="chagai_tt_settings_reset_rooms_description">Remove the chats\' own auto-translate choices.</string>
-    <string name="chagai_tt_settings_inline">“Translate” under messages</string>
-    <string name="chagai_tt_settings_inline_description">The small “Translate ⌄” line under each text message, as in Cinny. Off: long-press a message → Translate.</string>
+    <string name="chagai_tt_settings_read_languages">Languages I read</string>
+    <string name="chagai_tt_settings_read_languages_description">Messages in these languages never get a “Translate” button. Tap to change.</string>
+    <string name="chagai_tt_settings_read_languages_none">none</string>
+    <string name="chagai_tt_settings_button_note">The “Translate” button under messages is off by default. Turn it on per chat (chat details → Translation → “Show Translate button in this chat”); it then appears only under messages that are clearly in a language you don\'t read. The language is checked on this phone. Long-press a message → Translate always works.</string>
     <string name="chagai_tt_settings_hide_same">Skip messages already in your language</string>
     <string name="chagai_tt_settings_hide_same_description">Auto-translate stays quiet on messages that are already in the target language.</string>
     <string name="chagai_tt_settings_server_header">Your server</string>

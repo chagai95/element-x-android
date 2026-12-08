@@ -58,9 +58,11 @@ internal fun TranscribeTranslateSettingsScreen(onBack: () -> Unit) {
     var check by remember { mutableStateOf<String?>(null) }
     var cleared by remember { mutableStateOf(false) }
     val available = TtHook.isAvailable
+    val readLanguages by TtRepository.readLanguages.collectAsState()
     LaunchedEffect(Unit) {
         TtRepository.init(context)
         TtRepository.refreshConfig(maxAgeMs = 0)
+        TtRepository.refreshReadLanguages(maxAgeMs = 0)
     }
 
     Scaffold(
@@ -140,12 +142,13 @@ internal fun TranscribeTranslateSettingsScreen(onBack: () -> Unit) {
                     onClick = { scope.launch { TtRepository.editConfig { it.copy(rooms = emptyMap()) } } },
                 )
             }
-            ListItem(
-                content = { Text(stringResource(R.string.chagai_tt_settings_inline)) },
-                supportingContent = { Text(stringResource(R.string.chagai_tt_settings_inline_description)) },
-                trailingContent = ListItemContent.Switch(checked = prefs.inlineTranslate),
-                onClick = { settings.update { it.copy(inlineTranslate = !it.inlineTranslate) } },
+            // chagai.36: the Translate button is per chat now; here only the languages he reads.
+            ReadLanguagesRow(
+                selected = readLanguages,
+                enabled = available,
+                onChange = { next -> scope.launch { TtRepository.setReadLanguages(next) } },
             )
+            Note(stringResource(R.string.chagai_tt_settings_button_note))
             ListItem(
                 content = { Text(stringResource(R.string.chagai_tt_settings_hide_same)) },
                 supportingContent = { Text(stringResource(R.string.chagai_tt_settings_hide_same_description)) },
@@ -211,6 +214,43 @@ private fun LanguageRow(
                     },
                 )
             }
+        }
+    }
+}
+
+/**
+ * chagai.36: "Languages I read" — tap opens the list, each language a checkbox (multi-select).
+ * A code set elsewhere (Cinny) that is not in our list is shown and kept.
+ */
+@Composable
+private fun ReadLanguagesRow(
+    selected: List<String>,
+    enabled: Boolean,
+    onChange: (List<String>) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    val options = TtLanguages.reading + selected.filter { code -> TtLanguages.reading.none { it.code == code } }
+        .map { TtLanguages.Language(it, TtLanguages.name(it), TtLanguages.flag(it)) }
+    ListItem(
+        content = { Text(stringResource(R.string.chagai_tt_settings_read_languages)) },
+        supportingContent = {
+            Text(
+                selected.joinToString(", ") { TtLanguages.name(it) }.ifBlank { stringResource(R.string.chagai_tt_settings_read_languages_none) } +
+                    "\n" + stringResource(R.string.chagai_tt_settings_read_languages_description)
+            )
+        },
+        enabled = enabled,
+        onClick = { open = !open },
+    )
+    if (open) {
+        options.forEach { lang ->
+            val checked = lang.code in selected
+            ListItem(
+                content = { Text("${lang.flag}  ${lang.name}") },
+                trailingContent = ListItemContent.Checkbox(checked = checked, enabled = enabled),
+                enabled = enabled,
+                onClick = { onChange(if (checked) selected - lang.code else selected + lang.code) },
+            )
         }
     }
 }

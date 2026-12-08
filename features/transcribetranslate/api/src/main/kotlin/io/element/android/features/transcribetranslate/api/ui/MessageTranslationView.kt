@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -27,6 +28,8 @@ import io.element.android.features.transcribetranslate.api.R
 import io.element.android.features.transcribetranslate.api.TtHook
 import io.element.android.features.transcribetranslate.api.TtRepository
 import io.element.android.features.transcribetranslate.api.TtSettings
+import io.element.android.features.transcribetranslate.api.detect.InlineTranslateRule
+import io.element.android.features.transcribetranslate.api.detect.LanguageDetections
 import io.element.android.features.transcribetranslate.api.model.CinnyTranslationConfig
 import io.element.android.features.transcribetranslate.api.model.TranslationResult
 import io.element.android.features.transcribetranslate.api.model.TtLanguages
@@ -43,6 +46,11 @@ import kotlinx.coroutines.launch
  *
  * In an auto-translated chat (his setting, shared with Cinny) other people's messages translate by
  * themselves; one that already is in the target language stays quiet.
+ *
+ * chagai.36 — the row is **off by default**: it shows only in a chat whose switch "Show Translate
+ * button in this chat" is on, and there only under a message that is surely in a language he does
+ * not read ([InlineTranslateRule]; checked on the phone, off the main thread, once per message).
+ * A translation that is showing keeps its row; long-press → Translate always works.
  *
  * Renders nothing when the feature is unavailable (not signed in on chagai.website).
  */
@@ -64,7 +72,19 @@ fun MessageTranslationView(
     val requestedFromSheet = requested.containsKey(eventId)
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(Unit) { TtRepository.refreshConfig() }
+    LaunchedEffect(Unit) {
+        TtRepository.refreshConfig()
+        TtRepository.refreshReadLanguages()
+    }
+    // chagai.36: the button is off unless this chat's switch is on AND the message is surely in a
+    // language he does not read. The switch is re-read while the chat is open (Cinny may change it).
+    val inlineRooms by TtRepository.inlineRooms.collectAsState()
+    val switchOn = inlineRooms[roomId] == true
+    val readLanguages by TtRepository.readLanguages.collectAsState()
+    LaunchedEffect(roomId) { TtRepository.keepRoomInlineFresh(roomId) }
+    val detection by produceState(LanguageDetections.cached(eventId, body), eventId, body, switchOn) {
+        value = LanguageDetections.cached(eventId, body) ?: if (switchOn) LanguageDetections.detect(eventId, body) else null
+    }
 
     val state = remember(eventId) { TranslationUi(eventId) }
 
@@ -83,7 +103,11 @@ fun MessageTranslationView(
         }
     }
 
-    val showRow = prefs.inlineTranslate || state.visible || requestedFromSheet
+    val showRow = InlineTranslateRule.showRow(
+        button = InlineTranslateRule.showButton(switchOn, detection, readLanguages),
+        translationShowing = state.visible || state.loading || state.error != null,
+        askedFromMenu = requestedFromSheet,
+    )
     if (!showRow) return
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -115,6 +139,13 @@ fun MessageTranslationView(
                                     it.withRoom(roomId, CinnyTranslationConfig.RoomTranslation(auto = !effective.auto, targetLang = effective.targetLang))
                                 }
                             }
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.chagai_tt_button_this_chat) + if (switchOn) "  ✓" else "") },
+                        onClick = {
+                            close()
+                            scope.launch { TtRepository.setRoomInline(roomId, !switchOn) }
                         },
                     )
                 },

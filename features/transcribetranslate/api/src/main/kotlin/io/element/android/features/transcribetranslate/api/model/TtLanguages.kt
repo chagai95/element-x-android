@@ -40,7 +40,35 @@ object TtLanguages {
         Language("ru", "Russian", "🇷🇺"),
     )
 
-    private val byCode = (translation + transcription.drop(1)).associateBy { it.code }
+    /**
+     * chagai.36: the languages offered under "Languages I read" — everything the on-phone
+     * language check can tell apart (`detect/LanguageDetector`).
+     */
+    val reading = listOf(
+        Language("en", "English", "🇬🇧"),
+        Language("de", "German", "🇩🇪"),
+        Language("he", "Hebrew", "🇮🇱"),
+        Language("fr", "French", "🇫🇷"),
+        Language("it", "Italian", "🇮🇹"),
+        Language("es", "Spanish", "🇪🇸"),
+        Language("pt", "Portuguese", "🇵🇹"),
+        Language("nl", "Dutch", "🇳🇱"),
+        Language("ar", "Arabic", "🇸🇦"),
+        Language("ru", "Russian", "🇷🇺"),
+        Language("uk", "Ukrainian", "🇺🇦"),
+        Language("tr", "Turkish", "🇹🇷"),
+        Language("pl", "Polish", "🇵🇱"),
+        Language("sv", "Swedish", "🇸🇪"),
+        Language("da", "Danish", "🇩🇰"),
+        Language("ro", "Romanian", "🇷🇴"),
+        Language("el", "Greek", "🇬🇷"),
+        Language("fa", "Persian", "🇮🇷"),
+        Language("zh", "Chinese", "🇨🇳"),
+        Language("ja", "Japanese", "🇯🇵"),
+        Language("ko", "Korean", "🇰🇷"),
+    )
+
+    private val byCode = (reading + translation + transcription.drop(1)).associateBy { it.code }
 
     fun name(code: String?): String = code?.lowercase()?.let { byCode[it]?.name } ?: code.orEmpty().uppercase()
 

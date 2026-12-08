@@ -74,6 +74,21 @@ class TtApi(
         return parseRecentEvents(request("GET", url, null, timeoutMs = 20_000))
     }
 
+    /**
+     * chagai.36: one chat's own account data on his homeserver (`GET /user/{id}/rooms/{room}/account_data/{type}`)
+     * — the SDK only hands out the global kind. Null when the chat has none of this type.
+     */
+    suspend fun roomAccountData(userId: String, roomId: String, type: String, homeserverBase: String = TtHook.HOMESERVER_API): String? =
+        try {
+            request("GET", roomAccountDataUrl(homeserverBase, userId, roomId, type), null, timeoutMs = 20_000)
+        } catch (e: HttpError) {
+            if (e.code == 404) null else throw e
+        }
+
+    suspend fun setRoomAccountData(userId: String, roomId: String, type: String, json: String, homeserverBase: String = TtHook.HOMESERVER_API) {
+        request("PUT", roomAccountDataUrl(homeserverBase, userId, roomId, type), json, timeoutMs = 20_000)
+    }
+
     suspend fun translate(text: String, targetLang: String, sourceLang: String = "auto"): TranslationResult {
         val body = JsonObject(
             mapOf(
@@ -98,6 +113,11 @@ class TtApi(
     }
 
     companion object {
+        fun roomAccountDataUrl(homeserverBase: String, userId: String, roomId: String, type: String): String {
+            fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+            return "$homeserverBase/_matrix/client/v3/user/${enc(userId)}/rooms/${enc(roomId)}/account_data/${enc(type)}"
+        }
+
         /** The `chunk` of a `/messages` answer; anything malformed is skipped. */
         fun parseRecentEvents(json: String): List<ChatListTranscriptRules.ServerEvent> {
             val root = runCatching { Json.parseToJsonElement(json) as? JsonObject }.getOrNull() ?: return emptyList()

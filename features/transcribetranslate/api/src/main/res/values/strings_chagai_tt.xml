@@ -49,4 +49,6 @@
     <string name="chagai_tt_room_reset">Use global setting</string>
     <string name="chagai_tt_room_reset_description">Remove this chat\'s own setting and follow the global one again.</string>
     <string name="chagai_tt_sync_note">Shared with your Cinny web app.</string>
+    <string name="chagai_tt_button_this_chat">Show Translate button in this chat</string>
+    <string name="chagai_tt_button_this_chat_description">A small “Translate” under messages that are clearly in a language you don\'t read (you read: %1$s). Off: long-press a message → Translate still works.</string>
 </resources>

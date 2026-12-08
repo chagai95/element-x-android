@@ -38,25 +38,25 @@ class ChagaiTranscribeTranslateActionsTest {
     @Test
     fun `voice message offers Show transcript`() {
         val item = aMessageEvent(content = aTimelineItemVoiceContent())
-        assertThat(ChagaiTranscribeTranslateActions.forItem(item)).containsExactly(TimelineItemAction.ShowTranscript)
+        assertThat(ChagaiTranscribeTranslateActions.forItem(item)).containsExactly(TimelineItemAction.ShowTranscript, TimelineItemAction.Translate)
     }
 
     @Test
     fun `audio message offers Show transcript`() {
         val item = aMessageEvent(content = aTimelineItemAudioContent())
-        assertThat(ChagaiTranscribeTranslateActions.forItem(item)).containsExactly(TimelineItemAction.ShowTranscript)
+        assertThat(ChagaiTranscribeTranslateActions.forItem(item)).containsExactly(TimelineItemAction.ShowTranscript, TimelineItemAction.Translate)
     }
 
     @Test
     fun `video message offers Show transcript, exactly like a voice message`() {
         val item = aMessageEvent(content = aTimelineItemVideoContent())
-        assertThat(ChagaiTranscribeTranslateActions.forItem(item)).containsExactly(TimelineItemAction.ShowTranscript)
+        assertThat(ChagaiTranscribeTranslateActions.forItem(item)).containsExactly(TimelineItemAction.ShowTranscript, TimelineItemAction.Translate)
     }
 
     @Test
     fun `video message with a caption still offers Show transcript`() {
         val item = aMessageEvent(content = aTimelineItemVideoContent(caption = "look at this"))
-        assertThat(ChagaiTranscribeTranslateActions.forItem(item)).containsExactly(TimelineItemAction.ShowTranscript)
+        assertThat(ChagaiTranscribeTranslateActions.forItem(item)).containsExactly(TimelineItemAction.ShowTranscript, TimelineItemAction.Translate)
     }
 
     @Test
@@ -100,6 +100,32 @@ class ChagaiTranscribeTranslateActionsTest {
         ChagaiTranscribeTranslateActions.handle(TimelineItemAction.ShowTranscript, item)
         assertThat(TtHook.openTranscripts.value).contains(eventId)
         TtHook.closeTranscript(eventId)
+    }
+
+    // chagai.36: the Translate button under messages is off by default and language-dependent;
+    // the long-press menu must not be.
+    @Test
+    fun `Translate is in the long-press menu for every text message, whatever its language`() {
+        listOf(
+            "Are you coming tonight?",
+            "Kommst du heute Abend?",
+            "מה נשמע? נתראה מחר",
+            "Salut, tu viens ce soir ?",
+            "ok",
+            "👍",
+        ).forEach { body ->
+            val item = aMessageEvent(content = aTimelineItemTextContent(body = body))
+            assertThat(ChagaiTranscribeTranslateActions.forItem(item)).containsExactly(TimelineItemAction.Translate)
+        }
+    }
+
+    @Test
+    fun `Translate on a voice message asks for the translation of its transcript`() {
+        val item = aMessageEvent(content = aTimelineItemVoiceContent())
+        val eventId = item.eventId!!.value
+        ChagaiTranscribeTranslateActions.handle(TimelineItemAction.Translate, item)
+        assertThat(TtHook.openTranslations.value).containsKey(eventId)
+        TtHook.closeTranslation(eventId)
     }
 
     private class FakeTtSession(override val userId: String) : TtSession {

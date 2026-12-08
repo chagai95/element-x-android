@@ -7,16 +7,21 @@
 package io.element.android.features.transcribetranslate.api
 
 import android.content.Context
+import android.content.SharedPreferences
 import io.element.android.features.transcribetranslate.api.chatlist.ChatListTranscripts
 import io.element.android.features.transcribetranslate.api.model.CinnyTranslationConfig
 import io.element.android.features.transcribetranslate.api.model.EncryptedFileJson
 import io.element.android.features.transcribetranslate.api.model.Transcript
+import io.element.android.features.transcribetranslate.api.model.TranslateButtonConfig
 import io.element.android.features.transcribetranslate.api.model.TranscriptStatus
 import io.element.android.features.transcribetranslate.api.model.TranslationResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -34,6 +39,8 @@ import java.util.concurrent.ConcurrentHashMap
  * - **Translation settings** — preferred language, "auto-translate everywhere", per-chat
  *   overrides — are the account data his Cinny already uses (`in.cinny.translation`), so a toggle
  *   in either app is the same toggle.
+ * - **The smart Translate button** (chagai.36) — the per-chat switch and the languages he reads,
+ *   also on his account and shared with Cinny (see [TranslateButtonConfig]).
  */
 object TtRepository {
     val api = TtApi(token = { TtHook.session?.accessToken() })
@@ -46,6 +53,7 @@ object TtRepository {
     fun init(context: Context) {
         if (dir != null) return
         dir = File(context.applicationContext.cacheDir, "chagai_tt").apply { mkdirs() }
+        restoreTranslateButton(context)
     }
 
     // --- Transcripts ------------------------------------------------------------------------
@@ -138,6 +146,143 @@ object TtRepository {
             ok
         }
     }
+
+    // --- The smart Translate button (chagai.36): per-chat switch + the languages he reads ------
+    //
+    // Both live on his Matrix account (see TranslateButtonConfig), shared with Cinny. The last
+    // known values are also kept on the phone, so a chat opens with the right state at once and
+    // offline. They are re-read while a chat is open, so a change made in Cinny arrives by itself.
+
+    private val _inlineRooms = MutableStateFlow<Map<String, Boolean>>(emptyMap())
+
+    /** roomId → "Show Translate button in this chat". A chat that is not in the map is off. */
+    val inlineRooms: StateFlow<Map<String, Boolean>> = _inlineRooms.asStateFlow()
+
+    private val _readLanguages = MutableStateFlow(TranslateButtonConfig.DEFAULT_READ_LANGUAGES)
+    val readLanguages: StateFlow<List<String>> = _readLanguages.asStateFlow()
+
+    private val inlineReadAt = ConcurrentHashMap<String, Long>()
+    private val inlineRaw = ConcurrentHashMap<String, String>()
+    private val inlineMutex = Mutex()
+    private val readLanguagesMutex = Mutex()
+
+    @Volatile private var readLanguagesReadAt = 0L
+
+    @Volatile private var buttonPrefs: SharedPreferences? = null
+
+    private fun restoreTranslateButton(context: Context) {
+        val prefs = context.applicationContext.getSharedPreferences(BUTTON_PREFS, Context.MODE_PRIVATE)
+        buttonPrefs = prefs
+        runCatching {
+            val on = prefs.getStringSet(K_INLINE_ROOMS, emptySet()).orEmpty()
+            if (on.isNotEmpty()) _inlineRooms.update { known -> on.associateWith { true } + known }
+            prefs.getString(K_READ_LANGUAGES, null)?.let { saved ->
+                _readLanguages.value = saved.split(',').filter { it.isNotBlank() }
+            }
+        }
+    }
+
+    private fun rememberInline(roomId: String, on: Boolean) {
+        _inlineRooms.update { it + (roomId to on) }
+        buttonPrefs?.edit()?.putStringSet(K_INLINE_ROOMS, _inlineRooms.value.filterValues { it }.keys.toSet())?.apply()
+    }
+
+    private fun rememberReadLanguages(languages: List<String>) {
+        _readLanguages.value = languages
+        buttonPrefs?.edit()?.putString(K_READ_LANGUAGES, languages.joinToString(","))?.apply()
+    }
+
+    /** Asks the homeserver for this chat's switch when what we know is older than [maxAgeMs]. */
+    suspend fun refreshRoomInline(roomId: String, maxAgeMs: Long = INLINE_POLL_MS) {
+        val session = TtHook.session ?: return
+        if (!TtHook.isAvailable) return
+        inlineMutex.withLock {
+            if (System.currentTimeMillis() - (inlineReadAt[roomId] ?: 0L) < maxAgeMs) return
+            // Stamped before asking, so an unreachable server is asked again at the next round, not at once.
+            inlineReadAt[roomId] = System.currentTimeMillis()
+            try {
+                val raw = api.roomAccountData(session.userId, roomId, TranslateButtonConfig.ROOM_TYPE)
+                if (raw != null) inlineRaw[roomId] = raw else inlineRaw.remove(roomId)
+                rememberInline(roomId, TranslateButtonConfig.parseRoomInline(raw))
+            } catch (e: CancellationException) {
+                inlineReadAt.remove(roomId)
+                throw e
+            } catch (e: Exception) {
+                Timber.w("transcribe-translate: reading the chat's Translate-button switch failed: ${e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    /** While a chat is on screen: keeps its switch up to date (a change made in Cinny shows within [INLINE_POLL_MS]). */
+    suspend fun keepRoomInlineFresh(roomId: String) {
+        while (true) {
+            refreshRoomInline(roomId)
+            delay(INLINE_POLL_MS)
+        }
+    }
+
+    /** Shows the change at once, saves it on the homeserver, and takes it back when saving failed. */
+    suspend fun setRoomInline(roomId: String, on: Boolean): Boolean {
+        val session = TtHook.session ?: return false
+        if (!TtHook.isAvailable) return false
+        val before = _inlineRooms.value[roomId] ?: false
+        rememberInline(roomId, on)
+        return inlineMutex.withLock {
+            try {
+                // Read, change, write — keeps whatever else the document holds.
+                val current = runCatching { api.roomAccountData(session.userId, roomId, TranslateButtonConfig.ROOM_TYPE) }.getOrElse { inlineRaw[roomId] }
+                val next = TranslateButtonConfig.roomInlineJson(current, on)
+                api.setRoomAccountData(session.userId, roomId, TranslateButtonConfig.ROOM_TYPE, next)
+                inlineRaw[roomId] = next
+                inlineReadAt[roomId] = System.currentTimeMillis()
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w("transcribe-translate: saving the chat's Translate-button switch failed: ${e.javaClass.simpleName}")
+                rememberInline(roomId, before)
+                false
+            }
+        }
+    }
+
+    suspend fun refreshReadLanguages(maxAgeMs: Long = 60_000) {
+        if (System.currentTimeMillis() - readLanguagesReadAt < maxAgeMs) return
+        val session = TtHook.session ?: return
+        if (!TtHook.isAvailable) return
+        readLanguagesMutex.withLock {
+            runCatching { session.getAccountData(TranslateButtonConfig.SETTINGS_TYPE) }
+                .onSuccess {
+                    rememberReadLanguages(TranslateButtonConfig.parseReadLanguages(it))
+                    readLanguagesReadAt = System.currentTimeMillis()
+                }
+                .onFailure { Timber.w("transcribe-translate: reading the languages he reads failed: ${it.javaClass.simpleName}") }
+        }
+    }
+
+    suspend fun setReadLanguages(languages: List<String>): Boolean {
+        val session = TtHook.session ?: return false
+        if (!TtHook.isAvailable) return false
+        val before = _readLanguages.value
+        return readLanguagesMutex.withLock {
+            val current = runCatching { session.getAccountData(TranslateButtonConfig.SETTINGS_TYPE) }.getOrNull()
+            val next = TranslateButtonConfig.readLanguagesJson(current, languages)
+            rememberReadLanguages(TranslateButtonConfig.parseReadLanguages(next))
+            val ok = runCatching { session.setAccountData(TranslateButtonConfig.SETTINGS_TYPE, next) }.getOrDefault(false)
+            if (ok) {
+                readLanguagesReadAt = System.currentTimeMillis()
+            } else {
+                Timber.w("transcribe-translate: saving the languages he reads failed")
+                rememberReadLanguages(before)
+            }
+            ok
+        }
+    }
+
+    const val INLINE_POLL_MS = 30_000L
+    private const val BUTTON_PREFS = "chagai_translate_button"
+    private const val K_INLINE_ROOMS = "inline_rooms"
+    private const val K_READ_LANGUAGES = "read_languages"
 
     // --- Disk cache -------------------------------------------------------------------------
 

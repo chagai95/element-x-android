@@ -22,7 +22,10 @@ data class TtPrefs(
     val autoShowTranscripts: Boolean = true,
     /** Whisper language when the server has to transcribe on the spot; "" = auto-detect. */
     val transcribeLanguage: String = "",
-    /** The small "Translate ⌄" line under text messages (as in Cinny). Off = long-press only. */
+    /**
+     * Not used since chagai.36: the Translate button is now per chat (off by default) and follows
+     * the language check — see `detect/InlineTranslateRule`. The stored value is left alone.
+     */
     val inlineTranslate: Boolean = true,
     /** Hide an auto-translation when the message already is in the target language. */
     val hideSameLanguage: Boolean = true,
