@@ -1,12 +1,12 @@
-# In progress: update now shows what it is doing
+# In progress: smart translate button
 
-Branch: `chagai/fix/update-now-shows-what-it-is-doing`
-Started: 2026-12-07
+Branch: `chagai/feat/smart-translate-button`
+Started: 2026-12-08
 
 ## What it should do
 
-- update now shows what it is doing
+- smart translate button
 
 ## Changelog entry (paste into ./release.sh --notes)
 
-update now shows what it is doing
+smart translate button
