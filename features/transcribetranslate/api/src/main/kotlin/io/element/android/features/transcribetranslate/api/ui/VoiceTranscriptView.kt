@@ -16,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -30,6 +31,8 @@ import io.element.android.features.transcribetranslate.api.R
 import io.element.android.features.transcribetranslate.api.TtHook
 import io.element.android.features.transcribetranslate.api.TtRepository
 import io.element.android.features.transcribetranslate.api.TtSettings
+import io.element.android.features.transcribetranslate.api.detect.InlineTranslateRule
+import io.element.android.features.transcribetranslate.api.detect.LanguageDetections
 import io.element.android.features.transcribetranslate.api.model.Transcript
 import io.element.android.features.transcribetranslate.api.model.TranscriptFlow
 import io.element.android.features.transcribetranslate.api.model.TranscriptOrigin
@@ -48,7 +51,9 @@ import kotlinx.coroutines.launch
  *   off; then it is one tap on "Transcript").
  * - Otherwise "Transcript" asks the server, which transcribes it on the spot with local Whisper.
  * - A draft is swapped for the better version while you look (poll every 5 s for 2 min).
- * - Copy, Translate ⌄ (the transcript into any of his languages), Hide.
+ * - Copy, Hide — and Translate ⌄ (the transcript into any of his languages) when this chat's
+ *   "Show Translate button" switch is on and the transcript is surely in a language he does not
+ *   read (chagai.36). Long-press → Translate always translates the transcript.
  *
  * Shown only on this phone — nothing is ever posted to the chat. The text is untrusted content and
  * is shown as plain text only.
@@ -140,6 +145,39 @@ fun VoiceTranscriptView(
         }
     }
 
+    // chagai.36: "Translate" for the transcript — asked for with the chip, the ⌄ or the long-press
+    // menu. Kept in TtHook, so a translation that is showing survives scrolling away and back.
+    val translateRequests by TtHook.openTranslations.collectAsState()
+    val translateAsked = translateRequests.containsKey(eventId)
+    val translateLang = translateRequests[eventId]
+    val transcriptText = transcript?.takeIf { it.hasText }?.text
+    LaunchedEffect(eventId, translateAsked, translateLang, transcriptText) {
+        if (!translateAsked) return@LaunchedEffect
+        hidden = false
+        if (transcriptText == null) {
+            request()
+        } else {
+            TtRepository.refreshConfig()
+            translation.dismissed = false
+            translation.run(transcriptText, translateLang ?: TtRepository.config.value.resolve(roomId).targetLang, quiet = false)
+        }
+    }
+    // The Translate chip in the transcript's row follows the same rule as under a text message:
+    // this chat's switch on AND the transcript surely in a language he does not read.
+    val inlineRooms by TtRepository.inlineRooms.collectAsState()
+    val switchOn = inlineRooms[roomId] == true
+    val readLanguages by TtRepository.readLanguages.collectAsState()
+    LaunchedEffect(roomId) {
+        TtRepository.refreshReadLanguages()
+        TtRepository.keepRoomInlineFresh(roomId)
+    }
+    val detectionId = "transcript:$eventId"
+    val detection by produceState(transcriptText?.let { LanguageDetections.cached(detectionId, it) }, eventId, transcriptText, switchOn) {
+        value = transcriptText?.let { LanguageDetections.cached(detectionId, it) ?: if (switchOn) LanguageDetections.detect(detectionId, it) else null }
+    }
+    val showTranslate = translation.visible || translation.loading || translation.error != null ||
+        InlineTranslateRule.showButton(switchOn, detection, readLanguages)
+
     val t = transcript
     val busy = phase != Phase.Idle
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -195,25 +233,25 @@ fun VoiceTranscriptView(
                             copied = true
                         },
                     )
-                    TtChip(
-                        text = stringResource(if (translation.visible) R.string.chagai_tt_translate_hide else R.string.chagai_tt_translate),
-                        icon = CompoundIcons.Translate(),
-                        loading = translation.loading,
-                        onClick = {
-                            if (translation.visible) {
-                                translation.hide()
-                            } else {
-                                scope.launch {
-                                    TtRepository.refreshConfig()
-                                    translation.run(t.text, TtRepository.config.value.resolve(roomId).targetLang, quiet = false)
+                    if (showTranslate) {
+                        TtChip(
+                            text = stringResource(if (translation.visible) R.string.chagai_tt_translate_hide else R.string.chagai_tt_translate),
+                            icon = CompoundIcons.Translate(),
+                            loading = translation.loading,
+                            onClick = {
+                                if (translation.visible) {
+                                    translation.hide()
+                                    TtHook.closeTranslation(eventId)
+                                } else {
+                                    TtHook.requestTranslation(eventId)
                                 }
-                            }
-                        },
-                    )
-                    TtLanguageChevron(
-                        selected = translation.shownLang,
-                        onPick = { lang -> scope.launch { translation.run(t.text, lang, quiet = false) } },
-                    )
+                            },
+                        )
+                        TtLanguageChevron(
+                            selected = translation.shownLang,
+                            onPick = { lang -> TtHook.requestTranslation(eventId, lang) },
+                        )
+                    }
                     TtChip(
                         text = stringResource(R.string.chagai_tt_transcript_hide),
                         onClick = {

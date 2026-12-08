@@ -3,6 +3,92 @@
 Matrix Chat now shows the transcripts and translations his Cinny web client shows, from the same
 two services on his own server. Nothing is posted to any chat; nothing goes to a cloud service.
 
+## The smart Translate button (chagai.36)
+
+His ask: no "Translate" next to messages he can read anyway; off by default, on per chat, and even
+then only for languages he does not read; long-press must keep working. Same spec in his Cinny.
+
+**The rule** (`detect/InlineTranslateRule.kt`, pure):
+
+1. **Off by default.** The "Translate ⌄" row under a text message and the Translate chip in a
+   transcript's row are not drawn. Transcribing itself is unchanged.
+2. **Per chat:** "Show Translate button in this chat" — room details → Translation (first row),
+   also in the ⌄ menu of any open translation row.
+3. **Where it is on:** the button shows only when the on-phone check is *sure* the message is in a
+   language that is **not** in "Languages I read". A language he reads, too short, mixed,
+   emoji-only, unknown words, or not checked yet → no button.
+4. **A translation that is showing keeps its row** (also loading / failed, so it can be retried or
+   hidden), whatever the switch and the language.
+5. **Long-press → Translate is always there** — every text message, and now every voice / audio /
+   video message too (it opens the transcript and translates it). `ChagaiTranscribeTranslateActions`
+   never looks at the switch or the language.
+
+**Where the two settings live** (`model/TranslateButtonConfig.kt`; both shared with Cinny):
+
+| Setting | Matrix account data | Content | Absent |
+|---|---|---|---|
+| per chat | **room** account data `website.chagai.translate` | `{"inline": true}` | off |
+| languages he reads | **global** account data `website.chagai.translate.settings` | `{"read_languages": ["en","de","he"]}` (ISO 639-1) | `["en","de","he"]` |
+
+- Other fields of either document are kept when writing.
+- The global one goes through the SDK (`getAccountData` / `setAccountData`, like `in.cinny.translation`).
+- The SDK has no generic *room* account data, so the per-chat one is plain HTTP on his homeserver
+  with the session token: `GET` / `PUT /_matrix/client/v3/user/{me}/rooms/{room}/account_data/website.chagai.translate`
+  (`TtApi.roomAccountData` / `setRoomAccountData`; 404 = not set = off).
+- **Live:** while a chat (or its details) is on screen the switch is re-read every 30 s
+  (`TtRepository.keepRoomInlineFresh`), the languages at most once a minute — a change made in Cinny
+  arrives without a restart. The last known values are also kept on the phone (prefs
+  `chagai_translate_button`), so a chat opens with the right state at once and offline.
+- The old phone-wide switch "“Translate” under messages" (prefs `inline_translate`) is gone from
+  Settings and no longer read. There never was a per-chat one, so nothing to migrate.
+
+**The language check** (`detect/LanguageDetector.kt` + `LatinWords.kt`, plain Kotlin, ~40 KB of
+source, **no library, no model file, no Google Play services**, nothing leaves the phone):
+
+1. Links, mentions, Matrix ids, e-mail addresses and code are removed.
+2. **Writing system** by Unicode script: Hebrew, Arabic (Persian / Urdu by their extra letters),
+   Cyrillic (Ukrainian / Belarusian by theirs), Greek, Chinese, Japanese, Korean, Thai, Devanagari,
+   Armenian, Georgian, Bengali, Tamil, Ethiopic. At least 4 letters (2 for Chinese / Korean /
+   Japanese); the main script must be ≥ 70 % of the letters, else "mixed". A script shared by
+   several languages is only "foreign" when he reads none of them (a reader of Ukrainian gets no
+   button on Russian).
+3. **Latin letters** — en, de, fr, it, es, pt, nl, tr, pl, sv, da, ro: each *different* word is
+   looked up in every language's list of common words; a word in several lists counts for each in
+   equal parts; typical letters (ß ñ ç ł ı …) and endings (-ing, -ung, -zione …) add 0.5. Chat
+   filler used everywhere (ok, haha, ciao, super …) is ignored. Needs ≥ 3 different words and ≥ 10
+   letters.
+4. **Sure it is foreign** (`Detection.isConfidentlyNoneOf`): best language not read, its score ≥ 2.0,
+   all scores together ≥ 0.3 × the words, and the best *read* language ≤ 0.4 × the best score.
+
+Why this and not a library: ML Kit's bundled language-id pulls in Google Play services client
+libraries, a native library per ABI and Google's telemetry transport, and cannot run in a JVM unit
+test; Lingua is accurate but its models cost tens of MB of APK and well over 100 MB of heap for ten
+languages; CLD3 needs an NDK build (this build has none). What the button needs is narrow — "surely
+not English / German / Hebrew" — and a wrong "unsure" only costs a long-press.
+
+**Measured on this server** (2026-12-08, 6,000 random real voice transcripts with Whisper's
+language label, read-only, nothing left the box; read languages en/de/he): wrong button on a
+language he reads — German 0 / 3,058, English 0 / 1,060, Hebrew 0 / 844, for the full text, the
+first 8 words and the first 4 words alike. Button on foreign text (full text; the labels themselves
+are partly wrong): Russian 396 / 398, French 60 / 62, Spanish 62 / 71, Italian 21 / 25. With only
+4 words it drops to about a third to a half for Latin-script languages — by design, "too short".
+
+**Speed:** a message is checked once (`detect/LanguageDetections.kt`: in-memory cache of 4,000,
+key = event id + text hash, so an edit is re-checked), on `Dispatchers.Default`, only in chats where
+the switch is on; nothing is drawn until the result is there. Scrolling reads the cache.
+
+**Not handled:** Swiss German dialect and Hebrew written in Latin letters are "unsure" (no button —
+right for him). Norwegian is seen as Danish. Languages without a word list written in Latin
+letters (Hungarian, Finnish, Czech, Indonesian …) are "unsure" → long-press. A video's *caption*
+still has no button of its own; long-press → Translate on a video translates its transcript.
+
+**Tests:** `LanguageDetectorTest` 15 (realistic short messages in en, de, he, fr, it, es, ar, ru,
+nl, pt, tr, pl, el, zh, ja; mixed en/de; mixed he/en; too short, emoji, links, names; dialect),
+`InlineTranslateRuleTest` 10 (switch off; on + read language; on + foreign; unsure; not known yet;
+showing translation; long-press; cache), `TranslateButtonConfigTest` 8,
+`ChagaiTranscribeTranslateActionsTest` +2 (Translate offered for every text whatever the language;
+Translate on a voice message).
+
 ## The transcript in the chat list (chagai.33)
 
 A chat whose **latest message is a voice message** used to read "Voice message" in the chat list.

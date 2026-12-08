@@ -36,6 +36,9 @@ import kotlinx.coroutines.launch
  * `RoomAutoTranslate.tsx`: auto-translate this chat (on/off, overriding the global setting), the
  * language this chat is translated into, and "Use global setting". Stored in the account data his
  * Cinny uses, so both apps show the same.
+ *
+ * chagai.36: first row = "Show Translate button in this chat" (room account data
+ * `website.chagai.translate`, also shared with Cinny).
  */
 @Composable
 fun RoomAutoTranslateSection(roomId: String) {
@@ -50,7 +53,31 @@ fun RoomAutoTranslateSection(roomId: String) {
         scope.launch { TtRepository.editConfig { it.withRoom(roomId, room) } }
     }
 
+    // chagai.36: "Show Translate button in this chat" — off by default, shared with Cinny.
+    val inlineRooms by TtRepository.inlineRooms.collectAsState()
+    val readLanguages by TtRepository.readLanguages.collectAsState()
+    val buttonOn = inlineRooms[roomId] == true
+    LaunchedEffect(roomId) {
+        TtRepository.refreshReadLanguages()
+        TtRepository.refreshRoomInline(roomId, maxAgeMs = 0)
+        TtRepository.keepRoomInlineFresh(roomId)
+    }
+
     PreferenceCategory(title = stringResource(R.string.chagai_tt_room_section)) {
+        ListItem(
+            leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.Translate())),
+            content = { Text(stringResource(R.string.chagai_tt_button_this_chat)) },
+            supportingContent = {
+                Text(
+                    stringResource(
+                        R.string.chagai_tt_button_this_chat_description,
+                        readLanguages.joinToString(", ") { TtLanguages.name(it) }.ifBlank { "—" },
+                    ) + " " + stringResource(R.string.chagai_tt_sync_note)
+                )
+            },
+            trailingContent = ListItemContent.Switch(checked = buttonOn),
+            onClick = { scope.launch { TtRepository.setRoomInline(roomId, !buttonOn) } },
+        )
         ListItem(
             leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.Translate())),
             content = { Text(stringResource(R.string.chagai_tt_auto_this_chat)) },

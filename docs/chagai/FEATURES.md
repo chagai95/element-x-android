@@ -176,8 +176,14 @@ offline argos for text — nothing goes to a cloud service, nothing is posted to
 - **Video messages** get the very same thing since chagai.29 — transcript line under the video,
   long-press → **Show transcript**, tap to transcribe when there is none yet. Any video, no length
   limit.
-- **Text messages** have a small **Translate ⌄** line (tap = his language, ⌄ = another one), and
-  long-press → **Translate**.
+- **Text messages**: long-press → **Translate** always works. The small **Translate ⌄** button
+  under messages is **off by default** (chagai.36). Turn it on per chat: chat details →
+  Translation → **Show Translate button in this chat**. Even then it only appears under messages
+  that are clearly in a language you don't read — the phone checks the language itself (nothing is
+  sent anywhere for that); too short or unsure = no button. Which languages you read: Settings →
+  Transcription & translation → **Languages I read** (default English, German, Hebrew). Both are
+  shared with the Cinny web app. The same goes for the Translate button on a voice / video
+  transcript; long-press → Translate on a voice message translates its transcript.
 - **Auto-translate** every chat or just one (room details → Translation), with its own language —
   the same switches as in Cinny, shared through his account.
 - **In the notification too** (chagai.32): a voice (audio, video) message still notifies at once as
@@ -190,7 +196,7 @@ offline argos for text — nothing goes to a cloud service, nothing is posted to
   already there, otherwise from the server (lookup only, a few looks for a fresh message, then
   remembered). Switch: "Show transcripts in the chat list" (default on).
 - **Settings → Transcription & translation**: show transcripts automatically, language for new
-  transcriptions, translate into, auto-translate everywhere, the "Translate" line on/off, check the
+  transcriptions, translate into, auto-translate everywhere, the languages I read, check the
   connection, clear the saved results.
 
 Details and the parity table: `TRANSCRIBE-TRANSLATE.md`.
