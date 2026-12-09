@@ -6,7 +6,10 @@
 
 package io.element.android.features.cbmod.api
 
+import io.element.android.features.cbmod.api.model.CbGroup
 import io.element.android.features.cbmod.api.model.CbGroupResult
+import io.element.android.features.cbmod.api.model.CbHistoryEntry
+import io.element.android.features.cbmod.api.model.CbMemberInfo
 import io.element.android.features.cbmod.api.model.CbMembership
 import io.element.android.features.cbmod.api.model.CbRemoveResult
 import java.time.Instant
@@ -95,6 +98,123 @@ object CbTexts {
     }
 
     fun scorePercent(score: Double): Int = Math.round(score).toInt().coerceIn(0, 100)
+
+    // ---- v1.1 member summary (contract § 2a) ----
+
+    /**
+     * The plain summary lines of a member in [roomId]:
+     * "First joined <date> (<group>)", "Current membership since <date>, added by <name> / adder unknown",
+     * "Removed before: no / yes (<date>, by <name>)", "Admin: never / made admin by <name> on <date> /
+     * not visible in this group".
+     */
+    fun memberSummary(
+        info: CbMemberInfo,
+        roomId: String?,
+        group: CbGroup?,
+        zone: ZoneId = ZoneId.systemDefault(),
+        locale: Locale = Locale.getDefault(),
+    ): List<String> {
+        val all = info.groups + info.pastGroups
+        val lines = mutableListOf<String>()
+        // First joined: the earliest start of any membership, current or past.
+        val starts = all.flatMap { m -> listOf(m.groupName to m.since) + m.previous.map { m.groupName to it.startedAt } }
+            .filter { it.second != null }
+        starts.minByOrNull { it.second!! }?.let { (g, t) ->
+            lines += "First joined ${date(t, zone, locale)}" + (g?.let { " ($it)" } ?: "")
+        } ?: run { lines += "First joined: $UNKNOWN" }
+
+        val m = info.inRoom(roomId)
+        if (m != null) {
+            val by = m.addedByName ?: m.addedBy
+            val who = when {
+                by != null -> "added by $by"
+                m.joinMethodGuess == "self-join-likely" -> "adder unknown — probably joined by themselves (invite link / community)"
+                m.joinMethodGuess == "link-or-room-directory" -> "joined by themselves (link or room directory)"
+                m.addedHow == "join" -> "joined by themselves"
+                else -> "adder unknown"
+            }
+            lines += "Current membership since ${date(m.since, zone, locale)}, $who" + if (m.cameBack) " (came back)" else ""
+        } else {
+            lines += "Not in this group now"
+        }
+
+        // Removed before: the latest earlier membership that ended by removal / ban, in any group.
+        val removals = all.flatMap { g -> g.previous.filter { isRemoval(it.endedHow) }.map { g to it } }
+        val last = removals.maxByOrNull { it.second.endedAt ?: 0L }
+        lines += if (last == null) {
+            "Removed before: no"
+        } else {
+            val (g, p) = last
+            val by = p.endedBy ?: "unknown"
+            "Removed before: yes (${date(p.endedAt, zone, locale)}, by $by" + (g.groupName?.let { ", $it" } ?: "") + ")" +
+                if (removals.size > 1) " · ${removals.size} times in all" else ""
+        }
+        lines += adminLine(m, group, zone, locale)
+        return lines
+    }
+
+    fun isRemoval(endedHow: String?): Boolean = endedHow != null && (endedHow.startsWith("removed") || endedHow.startsWith("banned"))
+
+    /**
+     * "Admin: never", "Admin: made admin by <name> on <date>", "Admin: was admin until <date>", or "not visible
+     * in this group" — a group bridged to Telegram AND WhatsApp has its power levels owned by the
+     * Telegram bridge, so WhatsApp admins do not show there (contract § 2).
+     */
+    fun adminLine(m: CbMembership?, group: CbGroup?, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): String {
+        if (m != null && m.isAdmin) {
+            val by = m.madeAdminByName ?: m.madeAdminBy
+            return if (by == null) "Admin: yes, made admin by $UNKNOWN" + (m.adminSince?.let { " on ${date(it, zone, locale)}" } ?: "")
+            else "Admin: made admin by $by on ${date(m.adminSince, zone, locale)}"
+        }
+        val lastDemotion = m?.adminHistory?.lastOrNull { it.kind == "admin_removed" }
+        if (lastDemotion != null) return "Admin: not now (was admin until ${date(lastDemotion.ts, zone, locale)})"
+        val telegramOwned = group != null && "telegram" in group.networks && "whatsapp" in group.networks
+        return if (telegramOwned) "Admin: not visible in this group (WhatsApp admins are not shown here)" else "Admin: never"
+    }
+
+    /** One line of the per-group history: "3 Dec 2025 · Added by Anna · WhatsApp told us who". */
+    fun historyLine(h: CbHistoryEntry, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): String {
+        val what = when (h.kind) {
+            "added" -> "Added"
+            "joined" -> "Joined"
+            "left" -> "Left"
+            "removed" -> if (h.detail?.startsWith("banned") == true) "Banned" else "Removed"
+            "made_admin" -> "Made admin"
+            "admin_removed" -> "Admin rights removed"
+            null -> h.text
+            else -> h.kind.replace('_', ' ').replaceFirstChar { it.uppercase() }
+        } + if (h.returning) " (came back)" else ""
+        val who = h.by?.let { " by $it" }.orEmpty()
+        val how = howWeKnow(h)?.let { " · $it" }.orEmpty()
+        val detail = h.detail?.takeIf { h.kind != "removed" || !it.startsWith("banned") }?.let { " ($it)" }.orEmpty()
+        return date(h.ts, zone, locale) + " · " + what + who + detail + how
+    }
+
+    /** Where the actor of a history entry comes from, said plainly. */
+    fun howWeKnow(h: CbHistoryEntry): String? = when {
+        h.via == "bridge-sync" -> "synced by the bridge, adder unknown"
+        h.by != null && h.via == "whatsapp" -> "WhatsApp told us who"
+        h.by != null && h.via == "telegram" -> "Telegram told us who"
+        h.by != null && h.via == "matrix" -> "Matrix event"
+        h.by != null -> null
+        h.via == "whatsapp" -> "WhatsApp did not say who"
+        h.via == "telegram" -> "Telegram did not say who"
+        h.kind in setOf("added", "joined") -> "public group, never recorded"
+        else -> "actor not recorded"
+    }
+
+    /** The history grouped per group (name → lines), newest group activity first. */
+    fun historyByGroup(info: CbMemberInfo, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): List<Pair<String, List<String>>> {
+        val names = (info.groups + info.pastGroups).associate { it.roomId to it.groupName }
+        return info.history
+            .groupBy { it.roomId }
+            .map { (room, entries) ->
+                val name = entries.firstNotNullOfOrNull { it.groupName } ?: names[room] ?: room ?: "Other"
+                Triple(name, entries.maxOfOrNull { it.ts ?: 0L } ?: 0L, entries.sortedBy { it.ts ?: 0L }.map { historyLine(it, zone, locale) })
+            }
+            .sortedByDescending { it.second }
+            .map { it.first to it.third }
+    }
 
     fun alertTitle(senderName: String, groupName: String?): String =
         "Possible spam by $senderName" + (groupName?.let { " in $it" } ?: "")
