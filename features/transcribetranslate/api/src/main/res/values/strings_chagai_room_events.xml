@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fork (Matrix Chat, "hide room events"): not translated on purpose. -->
+<resources>
+    <string name="chagai_room_events_section">Chat history</string>
+    <string name="chagai_room_events_show">Show room events in this chat</string>
+    <string name="chagai_room_events_show_description">Joins, leaves, name and picture changes, and WhatsApp notices like “sent message history”. Off: they are hidden and real messages stay. Shared with your Cinny web app.</string>
+</resources>

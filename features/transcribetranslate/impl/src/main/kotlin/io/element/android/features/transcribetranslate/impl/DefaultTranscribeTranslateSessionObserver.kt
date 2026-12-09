@@ -62,6 +62,8 @@ class DefaultTranscribeTranslateSessionObserver(
             TtHook.session = session
         }
         TtRepository.init(context)
+        // Fork (hide room events): restore which chats show room events, before a chat opens.
+        io.element.android.features.transcribetranslate.api.roomevents.RoomEventsRepository.init(context)
         sessionCoroutineScope.coroutineContext[Job]?.invokeOnCompletion {
             if (TtHook.session === session) TtHook.session = null
         }

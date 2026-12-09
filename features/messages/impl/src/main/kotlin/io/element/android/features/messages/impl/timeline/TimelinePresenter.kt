@@ -28,6 +28,7 @@ import io.element.android.features.messages.impl.MessagesNavigator
 import io.element.android.features.messages.impl.UserEventPermissions
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.ResolveVerifiedUserSendFailureEvent
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.ResolveVerifiedUserSendFailureState
+import io.element.android.features.messages.impl.timeline.chagai.RoomEventsFilter
 import io.element.android.features.messages.impl.timeline.components.MessageShieldData
 import io.element.android.features.messages.impl.timeline.factories.TimelineItemsFactory
 import io.element.android.features.messages.impl.timeline.factories.TimelineItemsFactoryConfig
@@ -44,6 +45,7 @@ import io.element.android.features.messages.impl.voicemessages.timeline.Redacted
 import io.element.android.features.poll.api.actions.EndPollAction
 import io.element.android.features.poll.api.actions.SendPollResponseAction
 import io.element.android.features.roomcall.api.RoomCallState
+import io.element.android.features.transcribetranslate.api.roomevents.RoomEventsRepository
 import io.element.android.libraries.architecture.Presenter
 import io.element.android.libraries.core.coroutine.CoroutineDispatchers
 import io.element.android.libraries.di.annotations.SessionCoroutineScope
@@ -122,6 +124,7 @@ class TimelinePresenter(
         )
     )
     private var timelineItems by mutableStateOf<ImmutableList<TimelineItem>>(persistentListOf())
+    private val roomEventsFilter = RoomEventsFilter()
 
     private val focusRequestState: MutableState<FocusRequestState> = mutableStateOf(FocusRequestState.None)
 
@@ -318,8 +321,19 @@ class TimelinePresenter(
             }
         }
 
+        // Fork (hide room events): keep this chat's "Show room events" switch fresh while it is open.
+        LaunchedEffect(room.roomId) {
+            RoomEventsRepository.keepFresh(room.roomId.value)
+        }
+
         LaunchedEffect(Unit) {
-            timelineItemsFactory.timelineItems
+            // Fork (hide room events): room changes and bridge system notices are hidden unless the
+            // chat's switch is on; applied live when the switch changes (also from Cinny).
+            combine(
+                timelineItemsFactory.timelineItems,
+                RoomEventsRepository.showEvents(room.roomId.value),
+            ) { items, showEvents -> roomEventsFilter.apply(items, showEvents) }
+                .flowOn(dispatchers.computation)
                 .onEach { newTimelineItems ->
                     timelineItemIndexer.process(newTimelineItems)
                     timelineItems = newTimelineItems.toImmutableList()

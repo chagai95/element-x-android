@@ -8,7 +8,6 @@
 
 package io.element.android.features.roomdetails.impl
 
-import io.element.android.features.transcribetranslate.api.ui.RoomAutoTranslateSection
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -45,6 +44,8 @@ import im.vector.app.features.analytics.plan.Interaction
 import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.roomcall.api.hasPermissionToJoin
+import io.element.android.features.transcribetranslate.api.ui.RoomAutoTranslateSection
+import io.element.android.features.transcribetranslate.api.ui.RoomEventsSection
 import io.element.android.features.userprofile.api.UserProfileState
 import io.element.android.features.userprofile.api.UserProfileVerificationState
 import io.element.android.features.userprofile.shared.blockuser.BlockUserDialogs
@@ -314,6 +315,8 @@ fun RoomDetailsView(
             }
             // Fork (chagai.22): auto-translate this chat (shared with his Cinny).
             RoomAutoTranslateSection(roomId = state.roomId.value)
+            // Fork (hide room events): per-chat "Show room events in this chat" (shared with his Cinny).
+            RoomEventsSection(roomId = state.roomId.value)
             if (state.isEncrypted) {
                 PreferenceCategory(
                     title = stringResource(R.string.screen_room_details_security_title)

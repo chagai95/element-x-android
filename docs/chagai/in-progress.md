@@ -1,13 +1,15 @@
-# In progress: cb member summary
+# In progress: hide room events
 
-Branch: `chagai/feat/cb-member-summary`
+Branch: `chagai/feat/hide-room-events`
 Started: 2026-12-09
 
 ## What it should do
 
-- Member sheet in a CB group: first joined, current membership since / added by / adder unknown,
-  removed before, admin line, tappable per-group history with "how we know" (contract § 2a).
+- Every chat hides room changes (joins, leaves, name/picture changes, the "N room changes" rows)
+  and the WhatsApp bridge's "sent message history" / disappearing-timer notices by default.
+- Room details → Chat history → "Show room events in this chat" turns them back on for that chat
+  (room account data `website.chagai.timeline`, shared with Cinny).
 
 ## Changelog entry (paste into ./release.sh --notes)
 
-Connect Bern member info: first joined, came back, removed before, who made them admin, full history per group
+Room changes and WhatsApp "sent message history" notices are hidden in every chat; turn them on per chat in the chat's details (Show room events in this chat)
