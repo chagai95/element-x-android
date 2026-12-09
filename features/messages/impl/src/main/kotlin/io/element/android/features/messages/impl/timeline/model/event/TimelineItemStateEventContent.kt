@@ -10,6 +10,8 @@ package io.element.android.features.messages.impl.timeline.model.event
 
 data class TimelineItemStateEventContent(
     override val body: String,
+    // Fork (hide room events): the room-creation event stays visible when room events are hidden.
+    val isRoomCreate: Boolean = false,
 ) : TimelineItemStateContent {
     override val type: String = "TimelineItemStateEventContent"
 }

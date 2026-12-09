@@ -15,6 +15,8 @@ import io.element.android.libraries.core.extensions.orEmpty
 import io.element.android.libraries.eventformatter.api.TimelineEventFormatter
 import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.timeline.item.event.EventContent
+import io.element.android.libraries.matrix.api.timeline.item.event.OtherState
+import io.element.android.libraries.matrix.api.timeline.item.event.StateContent
 
 @Inject
 class TimelineItemContentStateFactory(
@@ -22,6 +24,9 @@ class TimelineItemContentStateFactory(
 ) {
     fun create(eventContent: EventContent, isOutgoing: Boolean, sender: UserId, senderDisambiguatedDisplayName: String): TimelineItemEventContent {
         val text = timelineEventFormatter.format(eventContent, isOutgoing, sender, senderDisambiguatedDisplayName)
-        return TimelineItemStateEventContent(text.orEmpty().toString())
+        return TimelineItemStateEventContent(
+            body = text.orEmpty().toString(),
+            isRoomCreate = (eventContent as? StateContent)?.content is OtherState.RoomCreate,
+        )
     }
 }
