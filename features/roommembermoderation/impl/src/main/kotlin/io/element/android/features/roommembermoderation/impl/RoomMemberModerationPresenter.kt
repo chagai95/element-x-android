@@ -154,6 +154,7 @@ class RoomMemberModerationPresenter(
             unbanUserAsyncAction = unbanUserAsyncAction.value,
             eventSink = ::handleEvent,
             openChat = openChat.state.value,
+            roomId = room.roomId.value,
         )
     }
 

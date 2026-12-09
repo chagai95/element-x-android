@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (c) 2026 Chagai Friedlander
+  ~
+  ~ SPDX-License-Identifier: AGPL-3.0-only
+  -->
+<!-- Fork (Matrix Chat): long-press action in a Connect Bern group (features/cbmod). -->
+<resources>
+    <string name="chagai_action_cbmod_remove">Remove from all CB groups + delete</string>
+</resources>

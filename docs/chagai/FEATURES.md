@@ -211,3 +211,22 @@ this person yet". The profile's **Message** button opens the same existing chat.
 
 How the chat is found (WhatsApp people have two ids, and the app's built-in lookup misses the chat
 for the one shown in groups): `OPEN-CHAT.md`.
+
+
+## Connect Bern group moderation (chagai.37)
+
+Against spam in the Connect Bern groups (his main account only — hidden for every other account):
+
+- **Spam alert notification** → **Remove from all groups + delete**. From the lock screen the phone
+  asks to unlock first. Then "Removing <name> in 5 s" with **Undo**; after that the person is out of
+  every Connect Bern group and the message is deleted, and the notification says how it went
+  ("Removed from 4 of 5 groups, message deleted" or what failed and why).
+- The alert message in the "🚨 Connect Bern spam alerts" chat shows the same button.
+- **Long-press** someone else's message in a Connect Bern group → **Remove from all CB groups +
+  delete** (5 s Undo bar at the bottom of the chat).
+- **Tap a member** in a Connect Bern group: who added them and when, who made them admin and when
+  ("unknown" when WhatsApp / Telegram does not say), and **Remove from all CB groups**.
+- **Settings → Connect Bern spam alerts** turns the alert notifications on or off (shared with the
+  web app and the server).
+
+Details: `CBMOD.md`.

@@ -63,6 +63,8 @@ dependencies {
     implementation(projects.libraries.troubleshoot.api)
     // Fork (Matrix Chat): background self-update check (chagai/AppUpdateWorker).
     implementation(projects.libraries.workmanager.api)
+    // Fork (Matrix Chat): Settings → "Connect Bern spam alerts".
+    implementation(projects.features.cbmod.api)
     implementation(projects.libraries.testtags)
     implementation(projects.libraries.uiStrings)
     implementation(projects.libraries.matrixui)

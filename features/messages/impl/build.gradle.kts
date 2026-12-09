@@ -36,6 +36,8 @@ dependencies {
     implementation(projects.features.roomcall.api)
     // Fork (chagai.22): voice transcripts + translation under messages.
     implementation(projects.features.transcribetranslate.api)
+    // Fork (Matrix Chat): Connect Bern group moderation.
+    implementation(projects.features.cbmod.api)
     implementation(projects.libraries.androidutils)
     implementation(projects.libraries.core)
     implementation(projects.libraries.architecture)

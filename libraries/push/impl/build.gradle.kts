@@ -92,6 +92,8 @@ dependencies {
     implementation(projects.features.lockscreen.api)
     // Fork (Matrix Chat, chagai.32): the transcript of a voice message in its notification.
     implementation(projects.features.transcribetranslate.api)
+    // Fork (Matrix Chat): the Connect Bern spam alert's button.
+    implementation(projects.features.cbmod.api)
     implementation(projects.libraries.featureflag.api)
     api(projects.libraries.pushproviders.api)
     api(projects.libraries.pushstore.api)
