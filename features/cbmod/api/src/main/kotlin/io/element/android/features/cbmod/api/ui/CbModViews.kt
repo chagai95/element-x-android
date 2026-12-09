@@ -8,6 +8,7 @@ package io.element.android.features.cbmod.api.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -169,12 +170,10 @@ fun CbMemberSection(roomId: String?, userId: String, displayName: String?) {
             .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        val m = info?.inRoom(roomId)
         val lines = when {
             info == null && error == null -> listOf("Connect Bern: looking up who added them…")
             info == null -> listOf("Connect Bern history: could not load ($error)")
-            m == null -> listOf("Added by: ${CbTexts.UNKNOWN}")
-            else -> listOfNotNull(CbTexts.addedBy(m), CbTexts.madeAdminBy(m))
+            else -> CbTexts.memberSummary(info!!, roomId, groups.firstOrNull { it.roomId == roomId })
         }
         lines.forEach { Text(text = it, style = ElementTheme.typography.fontBodyMdRegular, color = ElementTheme.colors.textSecondary) }
         info?.takeIf { it.isProtected }?.let { i ->
@@ -184,13 +183,26 @@ fun CbMemberSection(roomId: String?, userId: String, displayName: String?) {
                 color = ElementTheme.colors.textCriticalPrimary,
             )
         }
-        // The last few things the history knows about this person in the CB groups, newest first.
-        info?.history?.takeLast(3)?.reversed()?.forEach { h ->
+        // Tap to open the full history, per group: date, what happened, who, how we know.
+        info?.takeIf { it.history.isNotEmpty() }?.let { i ->
+            var open by remember(userId, roomId) { mutableStateOf(false) }
             Text(
-                text = "· " + h.text + (h.ts?.let { " · " + CbTexts.date(it) } ?: ""),
-                style = ElementTheme.typography.fontBodySmRegular,
-                color = ElementTheme.colors.textSecondary,
+                text = if (open) "Hide history ▴" else "Show history in every group (${i.history.size}) ▾",
+                style = ElementTheme.typography.fontBodyMdMedium,
+                color = ElementTheme.colors.textActionAccent,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { open = !open }
+                    .padding(vertical = 4.dp),
             )
+            if (open) {
+                CbTexts.historyByGroup(i).forEach { (group, entries) ->
+                    Text(text = group, style = ElementTheme.typography.fontBodySmMedium, color = ElementTheme.colors.textPrimary, modifier = Modifier.padding(top = 4.dp))
+                    entries.forEach { line ->
+                        Text(text = "· $line", style = ElementTheme.typography.fontBodySmRegular, color = ElementTheme.colors.textSecondary)
+                    }
+                }
+            }
         }
         info?.let { i ->
             val others = i.groups.count { it.roomId != roomId && it.membership in setOf(null, "join") }

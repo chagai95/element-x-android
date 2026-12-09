@@ -1,16 +1,13 @@
-# In progress: connect bern group moderation
+# In progress: cb member summary
 
-Branch: `chagai/feat/connect-bern-group-moderation`
+Branch: `chagai/feat/cb-member-summary`
 Started: 2026-12-09
 
 ## What it should do
 
-- Spam alert notification: "Remove from all groups + delete" → 5 s Undo → result.
-- Long-press in a Connect Bern group: "Remove from all CB groups + delete" (5 s Undo bar).
-- Member sheet in a CB group: who added / made admin them; "Remove from all CB groups".
-- Settings → "Connect Bern spam alerts" (account data `website.chagai.cbmod.settings`).
-- Hidden for every account the server refuses. Detail: `CBMOD.md`.
+- Member sheet in a CB group: first joined, current membership since / added by / adder unknown,
+  removed before, admin line, tappable per-group history with "how we know" (contract § 2a).
 
 ## Changelog entry (paste into ./release.sh --notes)
 
-Connect Bern groups: spam-alert button, remove from all groups + delete with 5 s Undo, who added / made admin
+Connect Bern member info: first joined, came back, removed before, who made them admin, full history per group

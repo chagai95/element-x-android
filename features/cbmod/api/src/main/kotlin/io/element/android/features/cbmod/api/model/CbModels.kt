@@ -25,7 +25,7 @@ import java.time.OffsetDateTime
  */
 
 /** One Connect Bern group (`GET /cbmod/groups`). */
-data class CbGroup(val roomId: String, val name: String, val network: String?)
+data class CbGroup(val roomId: String, val name: String, val network: String?, val networks: List<String> = emptyList())
 
 data class CbGroups(val groups: List<CbGroup>, val alertRoomId: String?)
 
@@ -42,9 +42,40 @@ data class CbMembership(
     val adminSince: Long?,
     val madeAdminBy: String?,
     val madeAdminByName: String?,
+    // v1.1 (contract § 2a): every membership has times even when the actor is unknown.
+    val addedAt: Long? = null,
+    val joinMethodGuess: String? = null,
+    val cameBack: Boolean = false,
+    val timesRemoved: Int = 0,
+    val timesLeft: Int = 0,
+    val previous: List<CbPastMembership> = emptyList(),
+    val adminHistory: List<CbHistoryEntry> = emptyList(),
+) {
+    /** When this membership began: added, else joined. */
+    val since: Long? get() = addedAt ?: joinedAt
+}
+
+/** One earlier, finished membership in a group (`previous_memberships`). */
+data class CbPastMembership(
+    val startedAt: Long?,
+    val endedAt: Long?,
+    val endedHow: String?,
+    val endedBy: String?,
+    val addedBy: String?,
+    val addedHow: String?,
 )
 
-data class CbHistoryEntry(val ts: Long?, val roomId: String?, val text: String)
+data class CbHistoryEntry(
+    val ts: Long?,
+    val roomId: String?,
+    val text: String,
+    val kind: String? = null,
+    val by: String? = null,
+    val via: String? = null,
+    val groupName: String? = null,
+    val returning: Boolean = false,
+    val detail: String? = null,
+)
 
 data class CbMemberInfo(
     val userId: String,
@@ -54,6 +85,8 @@ data class CbMemberInfo(
     /** The server would refuse to remove this person (an admin, one of his own accounts …). */
     val protectedReason: String? = null,
     val isProtected: Boolean = false,
+    /** v1.1: CB groups the person is no longer in but was before. */
+    val pastGroups: List<CbMembership> = emptyList(),
 ) {
     fun inRoom(roomId: String?): CbMembership? = groups.firstOrNull { it.roomId == roomId }
 }
@@ -151,17 +184,31 @@ object CbJson {
         val groups = list.mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
             val id = o.str("room_id") ?: return@mapNotNull null
-            CbGroup(id, o.str("name") ?: id, o.str("network"))
+            CbGroup(id, o.str("name") ?: id, o.str("network"), (o["networks"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNullSafe() }.orEmpty())
         }
         return CbGroups(groups, (root as? JsonObject)?.str("alert_room_id"))
     }
 
     fun parseMember(text: String, userId: String): CbMemberInfo {
         val root = obj(text) ?: JsonObject(emptyMap())
-        val groups = (root["groups"] as? JsonArray ?: root["rooms"] as? JsonArray ?: JsonArray(emptyList())).mapNotNull { e ->
-            val o = e as? JsonObject ?: return@mapNotNull null
-            val id = o.str("room_id") ?: return@mapNotNull null
-            CbMembership(
+        val groups = (root["groups"] as? JsonArray ?: root["rooms"] as? JsonArray ?: JsonArray(emptyList())).mapNotNull(::membership)
+        val pastGroups = (root["past_groups"] as? JsonArray ?: JsonArray(emptyList())).mapNotNull(::membership)
+        val history = (root["history"] as? JsonArray ?: JsonArray(emptyList())).mapNotNull(::historyEntry)
+        return CbMemberInfo(
+            userId = root.str("user_id") ?: userId,
+            displayName = root.str("display_name") ?: root.str("name"),
+            groups = groups,
+            history = history,
+            protectedReason = root.str("protected_reason"),
+            isProtected = root.bool("protected") ?: false,
+            pastGroups = pastGroups,
+        )
+    }
+
+    private fun membership(e: JsonElement): CbMembership? {
+            val o = e as? JsonObject ?: return null
+            val id = o.str("room_id") ?: return null
+            return CbMembership(
                 roomId = id,
                 groupName = o.str("name") ?: o.str("group_name"),
                 membership = o.str("membership"),
@@ -173,27 +220,40 @@ object CbJson {
                 adminSince = o.time("admin_since"),
                 madeAdminBy = o.personId("made_admin_by"),
                 madeAdminByName = o.str("made_admin_by_name") ?: o.personName("made_admin_by"),
+                addedAt = o.time("added_at"),
+                joinMethodGuess = o.str("join_method_guess"),
+                cameBack = o.bool("came_back") ?: false,
+                timesRemoved = (o["times_removed"] as? JsonPrimitive)?.longOrNull?.toInt() ?: 0,
+                timesLeft = (o["times_left"] as? JsonPrimitive)?.longOrNull?.toInt() ?: 0,
+                previous = (o["previous_memberships"] as? JsonArray ?: JsonArray(emptyList())).mapNotNull { pe ->
+                    val po = pe as? JsonObject ?: return@mapNotNull null
+                    CbPastMembership(
+                        startedAt = po.time("started_at") ?: po.time("added_at") ?: po.time("joined_at"),
+                        endedAt = po.time("ended_at"),
+                        endedHow = po.str("ended_how"),
+                        endedBy = po.personName("ended_by") ?: po.personId("ended_by"),
+                        addedBy = po.personName("added_by") ?: po.personId("added_by"),
+                        addedHow = po.str("added_how"),
+                    )
+                },
+                adminHistory = (o["admin_history"] as? JsonArray ?: JsonArray(emptyList())).mapNotNull(::historyEntry),
             )
-        }
-        val history = (root["history"] as? JsonArray ?: JsonArray(emptyList())).mapNotNull { e ->
-            when (e) {
-                is JsonObject -> CbHistoryEntry(
-                    ts = e.time("ts") ?: e.time("at") ?: e.time("time"),
-                    roomId = e.str("room_id"),
-                    text = e.str("text") ?: historyText(e) ?: return@mapNotNull null,
-                )
-                is JsonPrimitive -> e.contentOrNullSafe()?.let { CbHistoryEntry(null, null, it) }
-                else -> null
-            }
-        }
-        return CbMemberInfo(
-            userId = root.str("user_id") ?: userId,
-            displayName = root.str("display_name") ?: root.str("name"),
-            groups = groups,
-            history = history,
-            protectedReason = root.str("protected_reason"),
-            isProtected = root.bool("protected") ?: false,
+    }
+
+    private fun historyEntry(e: JsonElement): CbHistoryEntry? = when (e) {
+        is JsonObject -> CbHistoryEntry(
+            ts = e.time("ts") ?: e.time("at") ?: e.time("time"),
+            roomId = e.str("room_id"),
+            text = e.str("text") ?: historyText(e) ?: return null,
+            kind = e.str("kind") ?: e.str("action"),
+            by = e.str("by_name") ?: e.personName("by") ?: e.personId("by"),
+            via = e.str("via"),
+            groupName = e.str("group_name"),
+            returning = e.bool("returning") ?: false,
+            detail = e.str("detail"),
         )
+        is JsonPrimitive -> e.contentOrNullSafe()?.let { CbHistoryEntry(null, null, it) }
+        else -> null
     }
 
     /** One `history` entry of the contract: `{kind, by:{user_id,display_name}, group_name, via, detail}`. */
