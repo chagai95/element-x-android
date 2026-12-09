@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.39 — 2026-12-09
+
+- Room changes (joins, leaves, name and picture changes) and WhatsApp 'sent message history' notices are now hidden in every chat; turn them back on per chat in the chat's details: Chat history > Show room events in this chat (shared with Cinny)
+
 ## 26.09.4-chagai.38 — 2026-12-09
 
 - Connect Bern member info: first joined, came back, removed before, who made them admin, full history per group
