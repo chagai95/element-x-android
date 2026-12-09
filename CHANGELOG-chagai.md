@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.37 — 2026-12-09
+
+- Connect Bern groups: spam-alert button, remove from all groups + delete with 5 s Undo, who added / made admin
+
 ## 26.09.4-chagai.36 — 2026-12-08
 
 - Translate button: off by default, switch it on per chat (chat details → Translation), and even then it only shows under messages in a language you don't read (the phone checks the language itself; Settings → Transcription & translation → Languages I read, default English, German, Hebrew). Long-press → Translate always works, now also on voice messages.
