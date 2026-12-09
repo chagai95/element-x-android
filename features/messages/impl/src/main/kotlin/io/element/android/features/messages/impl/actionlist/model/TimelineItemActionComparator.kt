@@ -34,6 +34,8 @@ class TimelineItemActionComparator : Comparator<TimelineItemAction> {
         TimelineItemAction.RemoveCaption,
         TimelineItemAction.ViewSource,
         TimelineItemAction.ReportContent,
+        // Fork (Matrix Chat): Connect Bern moderation
+        TimelineItemAction.CbModRemoveFromAll,
         TimelineItemAction.Redact,
         // Not rendered in the action list, but has to be listed here for exhaustiveness.
         TimelineItemAction.RetrySending,

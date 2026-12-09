@@ -42,6 +42,9 @@ enum class TimelineItemAction(
     Translate(R.string.chagai_action_translate, CompoundDrawables.ic_compound_translate),
     ShowTranscript(R.string.chagai_action_show_transcript, CompoundDrawables.ic_compound_chat),
 
+    // Fork (Matrix Chat): Connect Bern moderation (features/cbmod).
+    CbModRemoveFromAll(R.string.chagai_action_cbmod_remove, CompoundDrawables.ic_compound_block, destructive = true),
+
     // Note: this action is not used in UI for now
     RetrySending(CommonStrings.action_retry, CompoundDrawables.ic_compound_send_solid),
 }

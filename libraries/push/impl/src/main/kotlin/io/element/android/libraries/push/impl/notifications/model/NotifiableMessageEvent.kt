@@ -48,6 +48,8 @@ data class NotifiableMessageEvent(
     val linkUrl: String? = null,
     // Fork (Matrix Chat): the first Instagram post/reel link in the message, for the "Open link" button.
     val instagramUrl: String? = null,
+    // Fork (Matrix Chat): a Connect Bern spam alert, for its "Remove from all groups + delete" button.
+    val cbAlert: io.element.android.features.cbmod.api.model.CbAlert? = null,
 ) : NotifiableEvent {
     override val description: String = body ?: ""
 

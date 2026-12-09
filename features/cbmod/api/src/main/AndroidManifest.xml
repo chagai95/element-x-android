@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright (c) 2026 Chagai Friedlander
+  ~
+  ~ SPDX-License-Identifier: AGPL-3.0-only
+  -->
+<!--
+  Fork (Matrix Chat): Connect Bern group moderation. The receiver handles the two buttons of a
+  spam-alert notification ("Remove from all groups + delete" and its "Undo"); it is not exported,
+  only this app's own PendingIntents reach it.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <application>
+        <receiver
+            android:name=".notification.CbModActionReceiver"
+            android:exported="false" />
+    </application>
+</manifest>

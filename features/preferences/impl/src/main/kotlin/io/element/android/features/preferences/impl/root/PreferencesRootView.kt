@@ -341,6 +341,7 @@ private fun AppSettingsSection(
         )
         ReactionsPreference() // Fork (chagai.19)
         TranscribeTranslatePreference() // Fork (chagai.22)
+        io.element.android.features.cbmod.api.ui.CbSpamAlertsPreference() // Fork: Connect Bern spam alerts (his account only)
     }
 }
 

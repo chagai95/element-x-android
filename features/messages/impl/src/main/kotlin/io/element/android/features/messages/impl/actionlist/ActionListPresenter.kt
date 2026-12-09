@@ -241,6 +241,8 @@ class DefaultActionListPresenter(
             }
             // Fork (chagai.22): Translate / Show transcript, when his server is reachable.
             ChagaiTranscribeTranslateActions.forItem(timelineItem).forEach(::add)
+            // Fork (Matrix Chat): "Remove from all CB groups + delete" in a Connect Bern group.
+            ChagaiCbModActions.forItem(timelineItem, room.roomId.value).forEach(::add)
             if (isDeveloperModeEnabled) {
                 add(TimelineItemAction.ViewSource)
             }

@@ -37,6 +37,7 @@ import io.element.android.compound.theme.ElementTheme
 import io.element.android.compound.tokens.generated.CompoundIcons
 import io.element.android.features.roommembermoderation.api.ModerationAction
 import io.element.android.features.roommembermoderation.api.ModerationActionState
+import io.element.android.features.cbmod.api.ui.CbMemberSection
 import io.element.android.features.roommembermoderation.impl.chagai.OpenChatRow
 import io.element.android.features.roommembermoderation.impl.chagai.OpenChatState
 import io.element.android.libraries.architecture.AsyncAction
@@ -78,6 +79,7 @@ fun RoomMemberModerationView(
                 user = selectedUser,
                 actions = state.actions,
                 openChat = state.openChat,
+                roomId = state.roomId,
                 onSelectAction = onSelectAction,
                 onAvatarClick = onAvatarClick,
                 onDismiss = { state.eventSink(InternalRoomMemberModerationEvent.Reset) },
@@ -224,6 +226,7 @@ private fun RoomMemberActionsBottomSheet(
     onSelectAction: (ModerationAction, MatrixUser) -> Unit,
     onAvatarClick: (MatrixUser) -> Unit,
     onDismiss: () -> Unit,
+    roomId: String? = null,
 ) {
     val coroutineScope = rememberCoroutineScope()
     val bottomSheetState = rememberBottomSheetState(
@@ -327,6 +330,8 @@ private fun RoomMemberActionsBottomSheet(
                                 }
                             },
                         )
+                        // Fork (Matrix Chat): Connect Bern groups — who added / made admin them, remove from all.
+                        CbMemberSection(roomId = roomId, userId = user.userId.value, displayName = user.displayName)
                     }
                     is ModerationAction.OpenChat -> Unit
                     is ModerationAction.KickUser -> {

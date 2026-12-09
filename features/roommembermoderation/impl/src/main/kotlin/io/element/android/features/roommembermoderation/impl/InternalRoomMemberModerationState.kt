@@ -27,6 +27,8 @@ data class InternalRoomMemberModerationState(
     override val eventSink: (RoomMemberModerationEvent) -> Unit,
     // Fork (Matrix Chat): the "Open chat" row of the member sheet.
     val openChat: OpenChatState = OpenChatState.Hidden,
+    // Fork (Matrix Chat): the room, for the Connect Bern section of the member sheet.
+    val roomId: String? = null,
 ) : RoomMemberModerationState {
     val canDisplayActions = actions.isNotEmpty()
 }

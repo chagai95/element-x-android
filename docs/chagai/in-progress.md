@@ -1,17 +1,16 @@
-# In progress: smart translate button
+# In progress: connect bern group moderation
 
-Branch: `chagai/feat/smart-translate-button`
-Started: 2026-12-08
+Branch: `chagai/feat/connect-bern-group-moderation`
+Started: 2026-12-09
 
 ## What it should do
 
-- The "Translate" button under messages is off by default; on per chat ("Show Translate button in
-  this chat", room account data `website.chagai.translate`, shared with Cinny).
-- Where on: only under messages surely in a language he does not read (on-phone check; languages
-  he reads = global account data `website.chagai.translate.settings`, default en/de/he).
-- Long-press → Translate always works (text and transcripts). A showing translation stays.
-- Detail: `TRANSCRIBE-TRANSLATE.md` § "The smart Translate button".
+- Spam alert notification: "Remove from all groups + delete" → 5 s Undo → result.
+- Long-press in a Connect Bern group: "Remove from all CB groups + delete" (5 s Undo bar).
+- Member sheet in a CB group: who added / made admin them; "Remove from all CB groups".
+- Settings → "Connect Bern spam alerts" (account data `website.chagai.cbmod.settings`).
+- Hidden for every account the server refuses. Detail: `CBMOD.md`.
 
 ## Changelog entry (paste into ./release.sh --notes)
 
-smart translate button
+Connect Bern groups: spam-alert button, remove from all groups + delete with 5 s Undo, who added / made admin

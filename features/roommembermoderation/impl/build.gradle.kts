@@ -25,6 +25,8 @@ android {
 setupDependencyInjection()
 
 dependencies {
+    // Fork (Matrix Chat): Connect Bern group moderation in the member sheet.
+    implementation(projects.features.cbmod.api)
     implementation(projects.libraries.core)
     implementation(projects.libraries.architecture)
     implementation(projects.libraries.matrix.api)

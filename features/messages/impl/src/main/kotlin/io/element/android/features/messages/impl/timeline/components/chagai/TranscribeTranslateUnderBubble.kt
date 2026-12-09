@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import io.element.android.features.cbmod.api.ui.CbAlertUnderBubble
 import io.element.android.features.messages.impl.timeline.model.TimelineItem
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemAudioContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemEventContent
@@ -39,6 +40,8 @@ internal fun ColumnScope.TranscribeTranslateUnderBubble(event: TimelineItem.Even
         isDm -> Modifier.padding(start = 16.dp, top = 2.dp)
         else -> Modifier.padding(start = 32.dp, top = 2.dp)
     }
+    // Fork (Matrix Chat): a Connect Bern spam alert gets its "Remove from all groups + delete" card.
+    CbAlertUnderBubble(event.debugInfo.originalJson, modifier)
     val content = event.content
     val media = content.transcribableMediaSource()
     when {

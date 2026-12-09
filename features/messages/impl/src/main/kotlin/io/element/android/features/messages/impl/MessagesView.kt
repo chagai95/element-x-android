@@ -331,10 +331,14 @@ fun MessagesView(
                     }
                 },
                 snackbarHost = {
-                    SnackbarHost(
-                        snackbarHostState,
-                        modifier = Modifier.navigationBarsPadding()
-                    )
+                    // Fork (Matrix Chat): the Connect Bern removal countdown with Undo sits above the snackbars.
+                    androidx.compose.foundation.layout.Column {
+                        io.element.android.features.cbmod.api.ui.CbUndoBar()
+                        SnackbarHost(
+                            snackbarHostState,
+                            modifier = Modifier.navigationBarsPadding()
+                        )
+                    }
                 },
             )
         },

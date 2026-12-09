@@ -33,6 +33,7 @@ import io.element.android.libraries.matrix.ui.model.getBestName
 import io.element.android.libraries.push.api.notifications.NotificationBitmapLoader
 import io.element.android.libraries.push.impl.R
 import io.element.android.libraries.push.impl.notifications.RoomEventGroupInfo
+import io.element.android.libraries.push.impl.notifications.chagai.CbAlertAction
 import io.element.android.libraries.push.impl.notifications.chagai.FallbackRoom
 import io.element.android.libraries.push.impl.notifications.chagai.QuickReplyEvents
 import io.element.android.libraries.push.impl.notifications.channels.NotificationChannels
@@ -237,6 +238,8 @@ class DefaultNotificationCreator(
                     addAction(it)
                     setAllowSystemGeneratedContextualActions(false)
                 }
+                // Fork (Matrix Chat): a Connect Bern spam alert → "Remove from all groups + delete".
+                CbAlertAction.create(context, events)?.let { addAction(it) }
             }
             .setTicker(tickerText)
             .build()
