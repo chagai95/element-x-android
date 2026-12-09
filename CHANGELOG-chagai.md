@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.38 — 2026-12-09
+
+- Connect Bern member info: first joined, came back, removed before, who made them admin, full history per group
+
 ## 26.09.4-chagai.37 — 2026-12-09
 
 - Connect Bern groups: spam-alert button, remove from all groups + delete with 5 s Undo, who added / made admin
