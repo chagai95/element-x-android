@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.40 — 2026-12-13
+
+- Connect Bern: no 5-second wait — one tap removes at once; the button is now 'Delete from all CB groups + remove user' and also deletes the same spam message in the other groups
+
 ## 26.09.4-chagai.39 — 2026-12-09
 
 - Room changes (joins, leaves, name and picture changes) and WhatsApp 'sent message history' notices are now hidden in every chat; turn them back on per chat in the chat's details: Chat history > Show room events in this chat (shared with Cinny)
