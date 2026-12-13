@@ -69,7 +69,7 @@ private fun rememberCbVisible(): Boolean {
     return CbModRules.isVisible(CbMod.userId != null, access)
 }
 
-/** "Removing X in 5 s · Undo", then the result — wherever a removal was started. */
+/** "Removing X…", then the result — wherever a removal was started (no countdown since 2026-12-13). */
 @Composable
 fun CbRemovalStatus(userId: String, modifier: Modifier = Modifier) {
     val states by CbRemoval.engine.states.collectAsState()
@@ -100,7 +100,7 @@ fun CbRemovalStatus(userId: String, modifier: Modifier = Modifier) {
 
 /**
  * Under a message of the "🚨 Connect Bern spam alerts" room: who, where, why, and the same
- * "Remove from all groups + delete" as the notification (with the 5-second Undo).
+ * "Delete from all CB groups + remove user" as the notification (no wait).
  */
 @Composable
 fun CbAlertUnderBubble(originalJson: String?, modifier: Modifier = Modifier) {
@@ -217,7 +217,7 @@ fun CbMemberSection(roomId: String?, userId: String, displayName: String?) {
     }
     ListItem(
         content = { Text(CbTexts.REMOVE_MEMBER_LABEL) },
-        supportingContent = { Text("Out of every Connect Bern group at once. 5 seconds to undo.") },
+        supportingContent = { Text("Out of every Connect Bern group at once.") },
         leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.Block())),
         style = ListItemStyle.Destructive,
         enabled = !busy,

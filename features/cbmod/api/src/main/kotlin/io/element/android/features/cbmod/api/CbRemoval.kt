@@ -39,7 +39,7 @@ sealed interface CbRemovalState {
 }
 
 /**
- * Fork (Matrix Chat): one removal at a time per person, behind the 5-second Undo ([CbUndoTimer]),
+ * Fork (Matrix Chat): one removal at a time per person (no wait since 2026-12-13, see [CbUndoTimer]),
  * shared by every place that offers it (notification, alert card, long-press, member sheet) — so a
  * tap in two places, or two taps, still calls the server once.
  *

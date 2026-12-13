@@ -70,3 +70,15 @@ server (token, body, 409, 429, 403, URL encoding). Never against the live `/remo
 - WorkManager restarting the app in a fresh process without a session → "Could not remove: Not
   signed in" (the session is normally there).
 - Long-press on Admins: the server refuses with 409; no "force" button.
+
+## chagai.40 (2026-12-13) — no wait, copies deleted everywhere
+- `CbUndoTimer.DEFAULT_DELAY_MS = 0`: every removal starts at once (his request "remove the wait 5
+  seconds"). The timer class stays (double-tap guard; tests run it with an explicit 5 s window).
+- Button / long-press label: **"Delete from all CB groups + remove user"**.
+- Server (matrix-os `cbmod_lib.remove_user`, contract § 3 addition): with `event_id` it also deletes the
+  same text in the other CB groups (the person's last 2 non-deleted, non-edit messages per group, trimmed
+  string compare, max one per group). Response `matching_deleted[]` {room_id,name,event_id,status
+  deleted|would_delete|failed,error} → `CbRemoveResult.matchingDeleted/matchingFailed` → result text
+  ", same message deleted in N other groups" / ". Copy NOT deleted in: …". Opt-out `delete_matching:false`
+  (the app never sends it).
+- Tests: `CbInstantRemoveTest` (7).

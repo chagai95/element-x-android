@@ -112,6 +112,10 @@ data class CbRemoveResult(
     val redactError: String?,
     /** The server refused the whole thing (his own account, a bot, an admin without force …). */
     val refused: String?,
+    /** Groups where the same message (same text) was deleted too (server 2026-12-13, `matching_deleted`). */
+    val matchingDeleted: List<String> = emptyList(),
+    /** Groups where a matching copy was found but could not be deleted, with why. */
+    val matchingFailed: List<String> = emptyList(),
 )
 
 /** The structured part of a message in the "🚨 Connect Bern spam alerts" room. */
@@ -317,7 +321,12 @@ object CbJson {
         }
         val redactError = root.str("redaction_error") ?: root.str("redact_error") ?: (redactedEl as? JsonObject)?.str("error")
         val refused = root.str("refused") ?: if (root.bool("ok") == false) root.str("error") ?: root.str("reason") else null
-        return CbRemoveResult(groups, redacted, redactError, refused)
+        val matches = (root["matching_deleted"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+        val okStatus = setOf("deleted", "would_delete")
+        val matchingDeleted = matches.filter { it.str("status") in okStatus }.map { it.str("name") ?: it.str("room_id") ?: "?" }
+        val matchingFailed = matches.filter { it.str("status") !in okStatus }
+            .map { (it.str("name") ?: it.str("room_id") ?: "?") + (it.str("error")?.let { e -> " ($e)" } ?: "") }
+        return CbRemoveResult(groups, redacted, redactError, refused, matchingDeleted, matchingFailed)
     }
 
     /** Milliseconds; accepts ms, seconds, or an ISO-8601 string. */
