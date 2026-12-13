@@ -6,5 +6,5 @@
   -->
 <!-- Fork (Matrix Chat): long-press action in a Connect Bern group (features/cbmod). -->
 <resources>
-    <string name="chagai_action_cbmod_remove">Remove from all CB groups + delete</string>
+    <string name="chagai_action_cbmod_remove">Delete from all CB groups + remove user</string>
 </resources>

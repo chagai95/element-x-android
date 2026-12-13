@@ -13,7 +13,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Fork (Matrix Chat): the 5-second "Undo" in front of every destructive Connect Bern action.
+ * Fork (Matrix Chat): the optional "Undo" window in front of every destructive Connect Bern action.
+ * Since 2026-12-13 (his request: "remove the wait 5 seconds") the app uses NO window
+ * ([DEFAULT_DELAY_MS] = 0): the action runs at once. The double-tap guard below still applies.
  *
  * - [start] begins a countdown for a key (the person); a second [start] for the same key while it
  *   counts down or runs is ignored (double tap = one call).
@@ -74,6 +76,6 @@ class CbUndoTimer<K : Any>(
     fun isRunning(key: K): Boolean = synchronized(lock) { key in running }
 
     companion object {
-        const val DEFAULT_DELAY_MS = 5_000L
+        const val DEFAULT_DELAY_MS = 0L
     }
 }

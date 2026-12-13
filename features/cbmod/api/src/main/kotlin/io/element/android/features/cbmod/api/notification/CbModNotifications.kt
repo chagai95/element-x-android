@@ -39,15 +39,17 @@ import kotlin.math.absoluteValue
 /**
  * Fork (Matrix Chat): the spam-alert notification's button and what follows it.
  *
- * 1. The alert message's notification gets **"Remove from all groups + delete"** ([alertAction]).
+ * 1. The alert message's notification gets **"Delete from all CB groups + remove user"** ([alertAction]).
  *    It is a destructive action, so Android must unlock the phone before the tap is delivered
  *    (`setAuthenticationRequired`, Android 12+): from the lock screen the PIN / fingerprint comes
  *    first, the countdown only after.
- * 2. The tap shows a notification of its own: **"Removing <name> in 5 s"** with **Undo**, counting
- *    down each second.
- * 3. No Undo → the call goes to WorkManager ([CbRemoveWorker], unique per person, so a second tap
+ * 2. Since 2026-12-13 there is no wait and no Undo: the tap goes straight on (a 5-second Undo
+ *    existed before; [CbUndoTimer.DEFAULT_DELAY_MS] is 0 now).
+ * 3. The call goes to WorkManager ([CbRemoveWorker], unique per person, so a second tap
  *    cannot send it twice), which survives the app being closed, and the same notification then
- *    shows the result ("Removed from 4 of 5 groups, message deleted" or what failed).
+ *    shows the result ("Removed from 4 of 5 groups, message deleted, same message deleted in 2 other
+ *    groups" or what failed). The server deletes those copies (same text, the person's last 2 messages
+ *    per group) by itself.
  */
 object CbModNotifications {
     const val ACTION_REMOVE = "website.chagai.matrixchat.CBMOD_REMOVE"
@@ -154,7 +156,7 @@ object CbModNotifications {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         if (nm.getNotificationChannel(CHANNEL_ID) != null) return
         val ch = NotificationChannel(CHANNEL_ID, "Connect Bern moderation", NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = "The countdown and result of “Remove from all groups”"
+            description = "Progress and result of “Delete from all CB groups + remove user”"
             setSound(null, null)
             enableVibration(false)
         }
@@ -188,7 +190,7 @@ class CbModActionReceiver : BroadcastReceiver() {
             CbModNotifications.ACTION_REMOVE -> {
                 val target = CbModNotifications.targetFrom(intent) ?: return
                 CbModNotifications.onRemoveTapped(context, target)
-                // Keep the app alive until the countdown is over (≤ 5 s); the call itself is WorkManager's.
+                // Keep the app alive until the removal has been handed on (no countdown since 2026-12-13); the call itself is WorkManager's.
                 val pending = goAsync()
                 CbMod.scope.launch {
                     try {

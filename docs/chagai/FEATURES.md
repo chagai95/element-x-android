@@ -217,13 +217,15 @@ for the one shown in groups): `OPEN-CHAT.md`.
 
 Against spam in the Connect Bern groups (his main account only — hidden for every other account):
 
-- **Spam alert notification** → **Remove from all groups + delete**. From the lock screen the phone
-  asks to unlock first. Then "Removing <name> in 5 s" with **Undo**; after that the person is out of
-  every Connect Bern group and the message is deleted, and the notification says how it went
-  ("Removed from 4 of 5 groups, message deleted" or what failed and why).
+- **Spam alert notification** → **Delete from all CB groups + remove user**. From the lock screen the
+  phone asks to unlock first. Then it happens **at once** (no 5-second wait since chagai.40): the person
+  is out of every Connect Bern group, the message is deleted, and the **same message is deleted in the
+  other groups too** (server: per group the person's newest message, else one further back, identical
+  text after trimming; at most one per group). The notification says how it went ("Removed from 4 of
+  5 groups, message deleted, same message deleted in 2 other groups" or what failed and why).
 - The alert message in the "🚨 Connect Bern spam alerts" chat shows the same button.
-- **Long-press** someone else's message in a Connect Bern group → **Remove from all CB groups +
-  delete** (5 s Undo bar at the bottom of the chat).
+- **Long-press** someone else's message in a Connect Bern group → **Delete from all CB groups + remove
+  user** (progress and result in the bar at the bottom of the chat; no wait).
 - **Tap a member** in a Connect Bern group: who added them and when, who made them admin and when
   ("unknown" when WhatsApp / Telegram does not say), and **Remove from all CB groups**.
 - **Settings → Connect Bern spam alerts** turns the alert notifications on or off (shared with the

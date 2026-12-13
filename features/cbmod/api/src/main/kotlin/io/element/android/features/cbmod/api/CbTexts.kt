@@ -22,7 +22,7 @@ import java.util.Locale
  * Android, so the wording is unit-tested. Plain English, like the rest of his fork's own screens.
  */
 object CbTexts {
-    const val REMOVE_LABEL = "Remove from all groups + delete"
+    const val REMOVE_LABEL = "Delete from all CB groups + remove user"
     const val REMOVE_MEMBER_LABEL = "Remove from all CB groups"
     const val UNDO = "Undo"
     const val UNKNOWN = "unknown"
@@ -55,15 +55,19 @@ object CbTexts {
             false -> ", message NOT deleted" + (r.redactError?.let { " ($it)" } ?: "")
             null -> ""
         }
+        val n = r.matchingDeleted.size
+        val copies = if (n == 0) "" else ", same message deleted in $n other group" + if (n == 1) "" else "s"
         val failures = if (failed.isEmpty()) "" else ". Failed: " + failed.joinToString("; ") { f ->
             (f.groupName ?: f.roomId) + (f.error?.let { " ($it)" } ?: "")
         }
-        return head + message + failures
+        val copyFailures = if (r.matchingFailed.isEmpty()) "" else ". Copy NOT deleted in: " + r.matchingFailed.joinToString("; ")
+        return head + message + copies + failures + copyFailures
     }
 
     /** True when everything that could be done was done (for the colour / icon of the result). */
     fun isFullSuccess(r: CbRemoveResult): Boolean =
-        r.refused == null && r.groups.none { it.outcome == CbGroupResult.Outcome.FAILED } && r.redacted != false
+        r.refused == null && r.groups.none { it.outcome == CbGroupResult.Outcome.FAILED } && r.redacted != false &&
+            r.matchingFailed.isEmpty()
 
     fun date(ms: Long?, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): String =
         ms?.let { DateTimeFormatter.ofPattern("d MMM yyyy", locale).withZone(zone).format(Instant.ofEpochMilli(it)) } ?: UNKNOWN

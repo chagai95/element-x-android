@@ -17,7 +17,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.io.IOException
 
-/** The 5-second Undo in front of every "remove from all Connect Bern groups". */
+/** The Undo-window mechanism, tested with a 5-second window (the app itself uses none since 2026-12-13). */
 @OptIn(ExperimentalCoroutinesApi::class)
 class CbUndoTimerTest {
     /** Background work (where the engine runs) is not waited for by advanceUntilIdle: move the clock instead. */
@@ -30,7 +30,7 @@ class CbUndoTimerTest {
     private val ok = CbRemoveResult(listOf(CbGroupResult("!g", "G", CbGroupResult.Outcome.REMOVED, null)), redacted = true, redactError = null, refused = null)
 
     private fun TestScope.engine(calls: MutableList<CbRemoveTarget>, result: () -> CbRemoveResult = { ok }) =
-        CbRemovalEngine(scope = backgroundScope, remover = { calls += it; result() }, keepDoneMs = 1_000_000)
+        CbRemovalEngine(scope = backgroundScope, delayMs = 5_000L, remover = { calls += it; result() }, keepDoneMs = 1_000_000)
 
     @Test
     fun `undo during the countdown cancels - the server is never called`() = runTest {
@@ -92,7 +92,7 @@ class CbUndoTimerTest {
     @Test
     fun `the countdown ticks 5 4 3 2 1`() = runTest {
         val ticks = mutableListOf<Int>()
-        val t = CbUndoTimer<String>(backgroundScope, onTick = { _, s -> ticks += s })
+        val t = CbUndoTimer<String>(backgroundScope, 5_000L, onTick = { _, s -> ticks += s })
         t.start("k") {}
         settle()
         assertThat(ticks).containsExactly(5, 4, 3, 2, 1).inOrder()

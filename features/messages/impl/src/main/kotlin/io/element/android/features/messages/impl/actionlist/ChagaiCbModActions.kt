@@ -14,7 +14,7 @@ import io.element.android.features.messages.impl.timeline.model.TimelineItem
 
 /**
  * Fork (Matrix Chat): the long-press "Remove from all CB groups + delete" on someone else's
- * message in a Connect Bern group. It starts the 5-second countdown (Undo in the bar at the bottom
+ * message in a Connect Bern group. It starts the removal at once (no wait since 2026-12-13; progress and result in the bar at the bottom
  * of the chat, `CbUndoBar`); the server then removes the sender from every Connect Bern group and
  * deletes this message. The feature itself is `features/cbmod`.
  */
