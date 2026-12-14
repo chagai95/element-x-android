@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.41 — 2026-12-14
+
+- Pencil next to the chat name: tap it to rename the chat. In WhatsApp/Telegram/Signal chats where you had no rights, the app first asks the bridge to give you them (in your bridge-bot chat, nothing reaches the contact), then saves the name.
+
 ## 26.09.4-chagai.40 — 2026-12-13
 
 - Connect Bern: no 5-second wait — one tap removes at once; the button is now 'Delete from all CB groups + remove user' and also deletes the same spam message in the other groups
