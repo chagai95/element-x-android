@@ -232,3 +232,21 @@ Against spam in the Connect Bern groups (his main account only — hidden for ev
   web app and the server).
 
 Details: `CBMOD.md`.
+
+## Rename a chat from the top bar (chagai.41)
+
+- A **pencil right of the chat name** in the top bar opens **Rename chat** (only for accounts on
+  chagai.website). Tapping the name itself still opens the chat details.
+- In a bridged chat where he lacks the rights (most old WhatsApp private chats: only the bridge bot
+  has power), the app first asks that bridge for them with its admin command **`set-pl`** — sent in
+  his chat with the bridge bot as `!wa doin <chat> set-pl <me> 100`, so nothing appears in the
+  contact's chat and nothing reaches WhatsApp — waits up to 20 s for the new rights, then saves the
+  name. Without a bot chat the command goes into the chat itself (`!wa set-pl <me> 100`).
+- Bridges: WhatsApp `!wa`, Telegram `!tg`, Signal `!signal`, Messenger `!fb`, Instagram `!ig`,
+  LinkedIn `!linkedin`, Teams `!msteams`. Level 100, or one below the bot when the bot itself is at
+  100 (Messenger/Instagram), so the bridge can still manage him.
+- Status in the dialog ("Asking the bridge for rights…", "Waiting for the bridge…"), a plain error
+  when the bridge does not answer (e.g. the bridge does not list him as admin).
+- Same spec in the web app (Cinny) and FluffyChat. Log lines: `RENAMETRACE step=asked|raised|bridge-timeout|done`.
+- Code: `features/messages/impl/…/rename/` (`BridgeRenameRules`, `RoomRenamer`, `RoomRenameDialog`),
+  pencil in `topbars/MessagesViewTopBar.kt`. Tests: `BridgeRenameRulesTest` (7), `MessagesViewTopBarRenameTest` (2).
