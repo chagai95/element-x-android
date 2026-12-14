@@ -76,6 +76,8 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.datetime)
     implementation(libs.jsoup)
+    // Fork (Matrix Chat): rename pencil parses power levels / m.direct.
+    implementation(libs.serialization.json)
     implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.constraintlayout.compose)
     implementation(libs.androidx.exifinterface)

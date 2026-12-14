@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -50,6 +51,7 @@ import io.element.android.libraries.designsystem.preview.PreviewsDayNight
 import io.element.android.libraries.designsystem.preview.ROOM_NAME
 import io.element.android.libraries.designsystem.theme.components.HorizontalDivider
 import io.element.android.libraries.designsystem.theme.components.Icon
+import io.element.android.libraries.designsystem.theme.components.IconButton
 import io.element.android.libraries.designsystem.theme.components.TopAppBar
 import io.element.android.libraries.matrix.api.encryption.identity.IdentityState
 import io.element.android.libraries.matrix.api.user.DisplayedStatus
@@ -74,6 +76,8 @@ internal fun MessagesViewTopBar(
     onRoomDetailsClick: () -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
+    // Fork (Matrix Chat): pencil right of the chat name; null = no pencil.
+    onRenameClick: (() -> Unit)? = null,
     menuActions: @Composable RowScope.() -> Unit,
 ) {
     TopAppBar(
@@ -101,6 +105,19 @@ internal fun MessagesViewTopBar(
                     dmUserStatus = dmUserStatus,
                     modifier = titleModifier
                 )
+                if (onRenameClick != null) {
+                    IconButton(
+                        onClick = onRenameClick,
+                        modifier = Modifier.size(32.dp).testTag("chagai.rename.pencil"),
+                    ) {
+                        Icon(
+                            modifier = Modifier.size(18.dp),
+                            imageVector = CompoundIcons.Edit(),
+                            tint = ElementTheme.colors.iconSecondary,
+                            contentDescription = "Rename chat",
+                        )
+                    }
+                }
 
                 val iconModifier = Modifier.size(16.dp)
 
