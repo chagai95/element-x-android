@@ -245,4 +245,33 @@ class BoggleTest {
         assertThat(boggle.all { it.game?.id == "g1" }).isTrue()
         assertThat(BoggleRegistry.get("!room:server").games.single().start).isNotNull()
     }
+
+    @Test
+    fun `events from the homeserver are inserted by time among the loaded rows`() {
+        val newer = aTimelineItemEvent(content = aTimelineItemTextContent("after")).copy(sentTimeMillis = 60_000)
+        val older = aTimelineItemEvent(content = aTimelineItemTextContent("before")).copy(sentTimeMillis = 1_500)
+        val oldest = aTimelineItemEvent(content = aTimelineItemTextContent("first")).copy(sentTimeMillis = 500)
+        // newest first; game1[0] (ts 1000) is between "first" and "before", game1[1..3] after "before"
+        val out = BoggleTimeline().apply(listOf(newer, older, oldest), "!r2:server", guest, serverEvents = game1.take(4))
+        val kinds = out.map { e ->
+            val c = (e as TimelineItem.Event).content
+            if (c is TimelineItemBoggleContent) c.event.type.substringAfterLast('.') else (c as io.element.android.features.messages.impl.timeline.model.event.TimelineItemTextContent).body
+        }
+        assertThat(kinds).containsExactly("after", "start", "ready", "before", "ready", "new", "first").inOrder()
+        val newRow = out[5] as TimelineItem.Event
+        assertThat(newRow.eventId!!.value).isEqualTo("${'$'}e1000")
+        assertThat(newRow.senderId.value).isEqualTo(host)
+        assertThat((newRow.content as TimelineItemBoggleContent).game!!.start).isNotNull()
+    }
+
+    @Test
+    fun `a messages answer is parsed into Boggle events, oldest first`() {
+        val body = """{"chunk":[
+            {"type":"website.chagai.boggle.ready","sender":"$guest","origin_server_ts":20,"event_id":"${'$'}b","content":{"game_id":"g"}},
+            {"type":"m.room.message","sender":"$guest","origin_server_ts":15,"event_id":"${'$'}m","content":{}},
+            {"type":"website.chagai.boggle.new","sender":"$host","origin_server_ts":10,"event_id":"${'$'}a","content":{"game_id":"g"}}
+        ]}"""
+        assertThat(BoggleRepository.parse(body).map { it.eventId }).containsExactly("${'$'}a", "${'$'}b").inOrder()
+        assertThat(BoggleRepository.parse("oops")).isEmpty()
+    }
 }

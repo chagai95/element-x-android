@@ -133,5 +133,6 @@ object BoggleCommands {
 
     private suspend fun send(room: JoinedRoom, type: String, content: String) {
         room.sendRawEvent(type, content).getOrThrow()
+        BoggleRepository.refreshSoon(room.roomId.value)
     }
 }
