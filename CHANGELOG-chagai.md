@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.42 — 2026-12-17
+
+- Network diagnostics when the server cannot be reached (VPN, Private DNS, DNS answers), and app logs still reach the server when DNS fails
+
 ## 26.09.4-chagai.41 — 2026-12-14
 
 - Pencil next to the chat name: tap it to rename the chat. In WhatsApp/Telegram/Signal chats where you had no rights, the app first asks the bridge to give you them (in your bridge-bot chat, nothing reaches the contact), then saves the name.
