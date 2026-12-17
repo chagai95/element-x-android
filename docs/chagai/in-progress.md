@@ -1,12 +1,12 @@
-# In progress: pencil next to the chat name: rename, also in bridged chats
+# In progress: network diagnostics when the server cannot be reached
 
-Branch: `chagai/feat/pencil-next-to-the-chat-name-rename-also-in-bridged-chats`
-Started: 2026-12-14
+Branch: `chagai/fix/network-diagnostics-when-the-server-cannot-be-reached`
+Started: 2026-12-17
 
 ## What it should do
 
-- pencil next to the chat name: rename, also in bridged chats
+- network diagnostics when the server cannot be reached
 
 ## Changelog entry (paste into ./release.sh --notes)
 
-pencil next to the chat name: rename, also in bridged chats
+network diagnostics when the server cannot be reached
