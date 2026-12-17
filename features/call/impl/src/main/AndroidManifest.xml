@@ -50,6 +50,16 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
+        <!-- Fork (room call link): Answer when the chat has a call link, or for a classic call. Invisible. -->
+        <activity
+            android:name=".ui.CallLinkAnswerActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <receiver
             android:name=".receivers.DeclineCallBroadcastReceiver"
             android:enabled="true"

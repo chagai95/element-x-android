@@ -22,6 +22,9 @@ import io.element.android.features.call.api.CallData
 import io.element.android.features.call.impl.receivers.DeclineCallBroadcastReceiver
 import io.element.android.features.call.impl.ui.IncomingCallActivity
 import io.element.android.features.call.impl.utils.IntentProvider
+import io.element.android.features.call.impl.CallLinkAnswer
+import io.element.android.features.call.impl.DefaultElementCallEntryPoint
+import io.element.android.features.call.impl.ui.CallLinkAnswerActivity
 import io.element.android.libraries.designsystem.components.avatar.AvatarData
 import io.element.android.libraries.designsystem.components.avatar.AvatarSize
 import io.element.android.libraries.designsystem.utils.CommonDrawables
@@ -70,6 +73,9 @@ class RingingCallNotificationCreator(
         expirationTimestamp: Long,
         textContent: String?,
         audioOnly: Boolean,
+        // Fork (room call link)
+        callLink: String? = null,
+        isLegacy: Boolean = false,
     ): Notification? {
         val matrixClient = matrixClientProvider.getOrRestore(sessionId).getOrNull() ?: return null
         val imageLoader = imageLoaderHolder.get(matrixClient)
@@ -110,7 +116,21 @@ class RingingCallNotificationCreator(
             textContent = textContent,
             expirationTimestamp = expirationTimestamp,
             audioOnly = audioOnly,
+            callLink = callLink,
+            isLegacy = isLegacy,
         )
+        // Fork (room call link): Answer opens the chat's call link (or the chat, for a classic call) instead of Element Call.
+        val answerPendingIntent = if (CallLinkAnswer.needsForkAnswer(callLink, isLegacy)) {
+            PendingIntentCompat.getActivity(
+                context,
+                DefaultElementCallEntryPoint.REQUEST_CODE,
+                CallLinkAnswerActivity.intent(context, notificationData),
+                PendingIntent.FLAG_CANCEL_CURRENT,
+                false,
+            )!!
+        } else {
+            answerIntent
+        }
 
         val declineIntent = PendingIntentCompat.getBroadcast(
             context,
@@ -138,7 +158,7 @@ class RingingCallNotificationCreator(
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setStyle(
                 NotificationCompat.CallStyle
-                    .forIncomingCall(caller, declineIntent, answerIntent)
+                    .forIncomingCall(caller, declineIntent, answerPendingIntent)
                     .setIsVideo(!audioOnly)
             )
             .addPerson(caller)
@@ -150,7 +170,7 @@ class RingingCallNotificationCreator(
             .setContentText(textContent)
             .setSound(Settings.System.DEFAULT_RINGTONE_URI, AudioManager.STREAM_RING)
             .setTimeoutAfter(ElementCallConfig.RINGING_CALL_DURATION_SECONDS.seconds.inWholeMilliseconds)
-            .setContentIntent(answerIntent)
+            .setContentIntent(answerPendingIntent)
             .setDeleteIntent(declineIntent)
             .setFullScreenIntent(fullScreenIntent, true)
             .build()

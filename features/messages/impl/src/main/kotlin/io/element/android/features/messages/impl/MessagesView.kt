@@ -266,6 +266,8 @@ fun MessagesView(
                             onRoomDetailsClick = { hidingKeyboard { onRoomDetailsClick() } },
                             onRenameClick = { showRenameDialog = true }.takeIf { TtHook.isAvailable },
                             menuActions = {
+                                // Fork (room call link): "Join call link" when this chat has one.
+                                io.element.android.features.transcribetranslate.api.ui.CallLinkTopBarButton(roomId = state.roomId.value)
                                 MessagesMenuActions(
                                     displayThreads = state.timelineState.timelineMode !is Timeline.Mode.Thread && state.threads.hasThreads,
                                     roomCallState = state.roomCallState,

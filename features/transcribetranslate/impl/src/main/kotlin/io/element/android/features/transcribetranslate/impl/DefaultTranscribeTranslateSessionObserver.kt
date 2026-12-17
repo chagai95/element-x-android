@@ -64,6 +64,8 @@ class DefaultTranscribeTranslateSessionObserver(
         TtRepository.init(context)
         // Fork (hide room events): restore which chats show room events, before a chat opens.
         io.element.android.features.transcribetranslate.api.roomevents.RoomEventsRepository.init(context)
+        // Fork (room call link): each chat's last known call link, before a call can ring.
+        io.element.android.features.transcribetranslate.api.calllink.CallLinkRepository.init(context)
         sessionCoroutineScope.coroutineContext[Job]?.invokeOnCompletion {
             if (TtHook.session === session) TtHook.session = null
         }

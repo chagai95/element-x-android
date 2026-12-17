@@ -313,6 +313,8 @@ fun RoomDetailsView(
                     )
                 }
             }
+            // Fork (room call link): "Call link" — Answer on a ringing call here opens it.
+            io.element.android.features.transcribetranslate.api.ui.CallLinkSection(roomId = state.roomId.value)
             // Fork (chagai.22): auto-translate this chat (shared with his Cinny).
             RoomAutoTranslateSection(roomId = state.roomId.value)
             // Fork (hide room events): per-chat "Show room events in this chat" (shared with his Cinny).

@@ -46,4 +46,22 @@ interface ElementCallEntryPoint {
         notificationChannelId: String,
         textContent: String?,
     )
+
+    /**
+     * Fork (Matrix Chat, room call link): a classic `m.call.invite` call (Element Web / older clients).
+     * It rings with the same screen as an Element Call ring; Answer opens the chat's call link, or the chat
+     * when it has none. Default: rings like an ordinary incoming call.
+     */
+    suspend fun handleIncomingLegacyCall(
+        callData: CallData,
+        eventId: EventId,
+        senderId: UserId,
+        roomName: String?,
+        senderName: String?,
+        avatarUrl: String?,
+        timestamp: Long,
+        expirationTimestamp: Long,
+        notificationChannelId: String,
+        textContent: String?,
+    ) = handleIncomingCall(callData, eventId, senderId, roomName, senderName, avatarUrl, timestamp, expirationTimestamp, notificationChannelId, textContent)
 }
