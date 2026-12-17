@@ -15,7 +15,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -38,6 +37,9 @@ import io.element.android.libraries.designsystem.theme.components.IconButton
 import io.element.android.libraries.designsystem.theme.components.IconSource
 import io.element.android.libraries.designsystem.theme.components.ListItem
 import io.element.android.libraries.designsystem.theme.components.Text
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
@@ -112,8 +114,7 @@ fun CallLinkTopBarButton(roomId: String) {
 
 @Composable
 fun CallLinkDialog(roomId: String, current: String?, legacyCall: Boolean, onDone: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val context = LocalContext.current.applicationContext
     TextFieldDialog(
         title = stringResource(R.string.chagai_call_link_title),
         content = stringResource(if (legacyCall) R.string.chagai_call_link_dialog_text_legacy else R.string.chagai_call_link_dialog_text),
@@ -126,7 +127,8 @@ fun CallLinkDialog(roomId: String, current: String?, legacyCall: Boolean, onDone
         onDismissRequest = onDone,
         onSubmit = { text ->
             onDone()
-            scope.launch {
+            // Not the dialog's own scope: it leaves composition with onDone(), which would cancel the save half-way.
+            saveScope.launch {
                 val msg = when (val r = CallLinkRepository.set(roomId, text)) {
                     SaveResult.SavedForChat -> context.getString(R.string.chagai_call_link_saved_chat)
                     SaveResult.SavedForMe -> context.getString(R.string.chagai_call_link_saved_me)
@@ -140,6 +142,8 @@ fun CallLinkDialog(roomId: String, current: String?, legacyCall: Boolean, onDone
         },
     )
 }
+
+private val saveScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
 /** Opens a call link: a Jitsi link in his Jitsi app when installed, anything else in its own app or the browser. */
 fun openCallLink(context: Context, url: String): Boolean = runCatching {

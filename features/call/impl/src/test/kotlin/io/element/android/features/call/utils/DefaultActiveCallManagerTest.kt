@@ -443,6 +443,33 @@ class DefaultActiveCallManagerTest : RobolectricTest() {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
+    fun `fork - an Element Call ending after it was answered with a link does not cancel the classic call ringing now`() = runTest {
+        setupShadowPowerManager()
+        val room = FakeBaseRoom().apply { givenRoomInfo(aRoomInfo(hasRoomCall = true)) }
+        val client = FakeMatrixClient().apply { givenGetRoomResult(A_ROOM_ID, room) }
+        val addMissed = lambdaRecorder<SessionId, RoomId, EventId, Unit> { _, _, _ -> }
+        val manager = createActiveCallManager(
+            matrixClientProvider = FakeMatrixClientProvider(getClient = { Result.success(client) }),
+            onMissedCallNotificationHandler = FakeOnMissedCallNotificationHandler(addMissedCallNotificationLambda = addMissed),
+            notificationManagerCompat = mockk(relaxed = true),
+        )
+        // An Element Call rings and is answered with the chat's link.
+        val ec = aCallNotificationData(callLink = "https://meet.chagai.website/x", expirationTimestamp = 60_000)
+        manager.registerIncomingCall(ec)
+        advanceTimeBy(1)
+        manager.stopRingingAnsweredOutside(CallData(ec.sessionId, ec.roomId, false))
+        // Now a classic call rings in the same chat…
+        manager.registerIncomingCall(aCallNotificationData(isLegacy = true, expirationTimestamp = 60_000))
+        advanceTimeBy(1)
+        // …and the earlier Element Call ends (its member leaves).
+        room.givenRoomInfo(aRoomInfo(hasRoomCall = false))
+        advanceTimeBy(1)
+        assertThat(manager.activeCall.value?.callState).isInstanceOf(CallState.Ringing::class.java)
+        addMissed.assertions().isNeverCalled()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
     fun `observeRingingCalls - will do nothing if either the session or the room are not found`() = runTest {
         val room = FakeBaseRoom().apply {
             givenRoomInfo(aRoomInfo())

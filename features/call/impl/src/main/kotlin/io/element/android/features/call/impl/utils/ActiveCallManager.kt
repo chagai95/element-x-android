@@ -377,9 +377,14 @@ class DefaultActiveCallManager(
         // This will observe ringing calls and ensure they're terminated if the room call is cancelled or if the user
         // has joined the call from another session.
         activeCall
-            .filterNotNull()
-            .filter { it.callState is CallState.Ringing }
+            // Fork (room call link): no filterNotNull/filter here — when the ringing call ends (answered with a link,
+            // declined) or a classic m.call.invite rings, the previous room's watcher must be dropped, else that room's
+            // Element Call ending later "cancels" whatever rings now as a missed call. A classic call is not a MatrixRTC
+            // room call, so the room's call state never cancels it.
             .flatMapLatest { activeCall ->
+                if (activeCall == null || activeCall.callState !is CallState.Ringing || activeCall.callState.notificationData.isLegacy) {
+                    return@flatMapLatest flowOf()
+                }
                 val callData = activeCall.callData
                 // Get a flow of updated `hasRoomCall` and `activeRoomCallParticipants` values for the room
                 val room = matrixClientProvider.getOrRestore(callData.sessionId).getOrNull()?.getRoom(callData.roomId) ?: run {
@@ -390,11 +395,12 @@ class DefaultActiveCallManager(
                     Timber.tag(tag).d("Has room call status changed for ringing call: ${it.hasRoomCall}")
                     it.hasRoomCall to (callData.sessionId in it.activeRoomCallParticipants)
                 }
+                    // Fork: per ringing call (inside flatMapLatest), so each new ring starts from its own first value.
+                    // We only want to check if the room active call status changes
+                    .distinctUntilChanged()
+                    // Skip the first one, we're not interested in it (if the check below passes, it had to be active anyway)
+                    .drop(1)
             }
-            // We only want to check if the room active call status changes
-            .distinctUntilChanged()
-            // Skip the first one, we're not interested in it (if the check below passes, it had to be active anyway)
-            .drop(1)
             .onEach { (roomHasActiveCall, userIsInTheCall) ->
                 if (!roomHasActiveCall) {
                     // The call was cancelled
