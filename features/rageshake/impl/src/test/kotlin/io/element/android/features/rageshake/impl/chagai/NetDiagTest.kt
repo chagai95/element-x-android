@@ -31,3 +31,26 @@ class NetDiagTest {
         assertThat(NetDiag.FALLBACK_IPS.keys).containsExactly("chagai.website", "mx.chagai.website")
     }
 }
+
+class NetDiagPacketTest {
+    @Test
+    fun `query packet and answer parsing round-trip`() {
+        val q = NetDiag.buildQuery(0x1234, "mx.chagai.website")
+        assertThat(q.size).isEqualTo(12 + 19 + 4)
+        // Response: header (rcode 0, 1 q, 1 answer) + question + answer with a compressed name pointer.
+        val ans = byteArrayOf(0xc0.toByte(), 0x0c, 0, 1, 0, 1, 0, 0, 1, 0x2c, 0, 4, 65, 21, 15, 84)
+        val resp = q.copyOf().also { it[2] = 0x81.toByte(); it[3] = 0x80.toByte(); it[7] = 1 } + ans
+        val out = NetDiag.parseAnswer(resp, resp.size)
+        assertThat(out.rcode).isEqualTo(0)
+        assertThat(out.addrs).containsExactly("65.21.15.84")
+        assertThat(out.ok).isTrue()
+    }
+
+    @Test
+    fun `nxdomain is not ok`() {
+        val resp = NetDiag.buildQuery(1, "chagai.website").also { it[3] = 0x83.toByte() }
+        val out = NetDiag.parseAnswer(resp, resp.size)
+        assertThat(out.rcode).isEqualTo(3)
+        assertThat(out.ok).isFalse()
+    }
+}
