@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.43 — 2026-12-17
+
+- Network diagnostics now ask each DNS server separately (home router vs public), to find where lookups fail
+
 ## 26.09.4-chagai.42 — 2026-12-17
 
 - Network diagnostics when the server cannot be reached (VPN, Private DNS, DNS answers), and app logs still reach the server when DNS fails
