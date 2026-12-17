@@ -19,6 +19,8 @@ import okhttp3.Dns
 import org.json.JSONArray
 import org.json.JSONObject
 import timber.log.Timber
+import java.net.DatagramPacket
+import java.net.DatagramSocket
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
@@ -30,7 +32,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Fork (Matrix Chat, chagai.42): **network diagnostics** for "Offline / Server unreachable".
+ * Fork (Matrix Chat, chagai.42, per-resolver checks chagai.43): **network diagnostics** for "Offline / Server unreachable".
  *
  * Written for a phone (Molly's) whose every request failed with
  * `dns error: No address associated with hostname` while the server was fine. That message alone
@@ -113,6 +115,11 @@ object NetDiag {
         put("lookup", JSONObject().apply {
             listOf(HOMESERVER_HOST, SITE_HOST, CONTROL_HOST).forEach { put(it, systemLookup(it)) }
         })
+        // chagai.43: ask each DNS server directly (the network's own ones = usually the home router, plus two public ones),
+        // over the physical network (not the VPN), so "router/ISP DNS fails but 1.1.1.1 works" becomes visible.
+        if (cm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            put("perResolver", perResolver(cm))
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             put("explicit", JSONObject().apply {
                 put("$HOMESERVER_HOST/A", rawQuery(HOMESERVER_HOST, DnsResolver.TYPE_A))
@@ -120,6 +127,95 @@ object NetDiag {
                 put("$CONTROL_HOST/A", rawQuery(CONTROL_HOST, DnsResolver.TYPE_A))
             })
         }
+    }
+
+    private fun perResolver(cm: ConnectivityManager): JSONArray = JSONArray().apply {
+        @Suppress("DEPRECATION")
+        val physical = cm.allNetworks.filter { n ->
+            val c = cm.getNetworkCapabilities(n)
+            c != null && !c.hasTransport(NetworkCapabilities.TRANSPORT_VPN) && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        }
+        for (network in physical.take(2)) {
+            val servers = cm.getLinkProperties(network)?.dnsServers.orEmpty().take(3).map { it.hostAddress.orEmpty() } + PUBLIC_RESOLVERS
+            for (server in servers.distinct()) {
+                for (host in listOf(HOMESERVER_HOST, CONTROL_HOST)) {
+                    put(udpQuery(network, server, host).put("server", server).put("host", host).put("net", network.toString()))
+                }
+            }
+        }
+    }
+
+    private val PUBLIC_RESOLVERS = listOf("1.1.1.1", "8.8.8.8")
+
+    /** One plain DNS A query over UDP to [server], bound to [network]. */
+    internal fun udpQuery(network: Network?, server: String, host: String, timeoutMs: Int = 3000): JSONObject {
+        val start = System.nanoTime()
+        val out = JSONObject()
+        try {
+            DatagramSocket().use { socket ->
+                network?.bindSocket(socket)
+                socket.soTimeout = timeoutMs
+                val id = (System.nanoTime() and 0xffff).toInt()
+                val query = buildQuery(id, host)
+                socket.send(DatagramPacket(query, query.size, InetAddress.getByName(server), 53))
+                val buf = ByteArray(1500)
+                val packet = DatagramPacket(buf, buf.size)
+                socket.receive(packet)
+                val a = parseAnswer(buf, packet.length)
+                out.put("rcode", a.rcode).put("answers", a.answers).put("addrs", JSONArray(a.addrs)).put("ok", a.ok)
+            }
+        } catch (e: Exception) {
+            out.put("ok", false).put("error", "${e.javaClass.simpleName}: ${e.message}")
+        }
+        return out.put("ms", (System.nanoTime() - start) / 1_000_000)
+    }
+
+    internal fun buildQuery(id: Int, host: String): ByteArray {
+        val b = java.io.ByteArrayOutputStream()
+        b.write(id shr 8); b.write(id and 0xff)
+        b.write(0x01); b.write(0x00) // RD
+        b.write(0); b.write(1); repeat(6) { b.write(0) } // 1 question
+        host.trimEnd('.').split('.').forEach { label -> b.write(label.length); b.write(label.toByteArray()) }
+        b.write(0)
+        b.write(0); b.write(1) // A
+        b.write(0); b.write(1) // IN
+        return b.toByteArray()
+    }
+
+    /** rcode, answer count and the A addresses from a response. */
+    internal data class DnsAnswer(val rcode: Int, val answers: Int, val addrs: List<String>) {
+        val ok get() = rcode == 0 && addrs.isNotEmpty()
+    }
+
+    internal fun parseAnswer(buf: ByteArray, len: Int): DnsAnswer {
+        fun u16(i: Int) = ((buf[i].toInt() and 0xff) shl 8) or (buf[i + 1].toInt() and 0xff)
+        val rcode = buf[3].toInt() and 0x0f
+        val qd = u16(4)
+        val an = u16(6)
+        var i = 12
+        fun skipName() {
+            while (i < len) {
+                val l = buf[i].toInt() and 0xff
+                if (l == 0) { i++; return }
+                if (l and 0xc0 == 0xc0) { i += 2; return }
+                i += l + 1
+            }
+        }
+        repeat(qd) { skipName(); i += 4 }
+        val addrs = mutableListOf<String>()
+        repeat(an) {
+            if (i >= len) return@repeat
+            skipName()
+            if (i + 10 > len) return@repeat
+            val type = u16(i)
+            val rdlen = u16(i + 8)
+            i += 10
+            if (type == 1 && rdlen == 4 && i + 4 <= len) {
+                addrs.add((0 until 4).joinToString(".") { (buf[i + it].toInt() and 0xff).toString() })
+            }
+            i += rdlen
+        }
+        return DnsAnswer(rcode, an, addrs)
     }
 
     private fun describe(cm: ConnectivityManager, network: Network): JSONObject = JSONObject().apply {
