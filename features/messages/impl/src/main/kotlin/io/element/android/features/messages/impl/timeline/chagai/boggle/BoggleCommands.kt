@@ -40,9 +40,10 @@ object BoggleCommands {
         Info("/words", "<word> <word> …", "Send your Boggle words"),
     )
 
-    /** Composer suggestions for "/bo…", "/wo…" (the text without the slash, as the suggestion processor gives it). */
+    /** Composer suggestions for "/b…", "/w…", "/r…" (the text without the slash, as the suggestion processor gives it). */
     fun suggestions(typed: String): List<SlashCommandSuggestion> {
         val t = typed.removePrefix("/").lowercase(Locale.ROOT)
+        if (t.isEmpty()) return emptyList() // a bare "/" keeps Element's own list
         return INFO.filter { it.command.removePrefix("/").startsWith(t) }
             .map { SlashCommandSuggestion(command = it.command, parameters = it.parameters, description = it.description) }
     }

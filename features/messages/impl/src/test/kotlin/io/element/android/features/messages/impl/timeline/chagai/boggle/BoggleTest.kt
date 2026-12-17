@@ -221,6 +221,7 @@ class BoggleTest {
         assertThat(BoggleCommands.suggestions("bo").map { it.command }).containsExactly("/boggle", "/bogglestart")
         assertThat(BoggleCommands.suggestions("wo").map { it.command }).containsExactly("/words")
         assertThat(BoggleCommands.suggestions("xyz")).isEmpty()
+        assertThat(BoggleCommands.suggestions("")).isEmpty()
     }
 
     // ------------------------------------------------------------------ timeline
