@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.44 — 2026-12-17
+
+- Per-chat Call link (chat settings → Calls): when a call rings in that chat, Answer opens the link (Jitsi, Google Meet, any web link) instead of the built-in call; Join call link button in the chat. Classic calls from Element Web and older apps now ring with the full call screen.
+
 ## 26.09.4-chagai.43 — 2026-12-17
 
 - Network diagnostics now ask each DNS server separately (home router vs public), to find where lookups fail
