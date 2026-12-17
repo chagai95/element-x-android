@@ -163,7 +163,8 @@ class LiveLogsWorker(
             .apply { headers.forEach { (k, v) -> header(k, v.filter { it.code in 0x20..0x7e }) } }
             .post(gz.toRequestBody("application/gzip".toMediaType()))
             .build()
-        okHttpClient().newCall(request).execute().use { response ->
+        // chagai.42: if the phone cannot resolve our name, still get the logs out via the fixed IP.
+        okHttpClient().newBuilder().dns(NetDiag.FallbackDns).build().newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("server answered ${response.code}")
         }
     }
@@ -197,6 +198,8 @@ class LiveLogsWorker(
             put("restrictBackgroundData", cm.restrictBackgroundStatus)
             put("metered", cm.isActiveNetworkMetered)
         }
+        put("uploadViaFallbackIp", NetDiag.FallbackDns.lastUsedFallback)
+        if (reason != "periodic") put("net", runCatching { NetDiag.snapshot(context, reason) }.getOrElse { JSONObject().put("error", it.toString()) })
     }
 
     private fun stamp(): String = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(ZoneOffset.UTC).format(Instant.now())

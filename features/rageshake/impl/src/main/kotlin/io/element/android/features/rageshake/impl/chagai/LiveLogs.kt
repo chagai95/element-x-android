@@ -62,6 +62,9 @@ object LiveLogs {
         LiveLogsHook.onEnabled = { schedule(it.applicationContext) }
         installCrashHook(app)
         Timber.plant(ErrorTree { reason -> requestSoon(app, reason) })
+        // chagai.42: "Server unreachable" -> one NETDIAG line (network, VPN, Private DNS, DNS answers).
+        Timber.plant(NetDiagTree { reason -> NetDiag.trigger(app, reason) })
+        NetDiag.trigger(app, "start")
         runCatching { schedule(app) }.onFailure { Timber.w(it, "LiveLogs: could not schedule") }
         if (crashMarker(app).exists()) requestSoon(app, "crash")
     }
@@ -113,6 +116,16 @@ object LiveLogs {
                     .result.get(1500, TimeUnit.MILLISECONDS)
             }
             previous?.uncaughtException(thread, throwable)
+        }
+    }
+
+    /** INFO+ lines that mean "could not reach the server" start a network diagnosis (rate-limited inside). */
+    private class NetDiagTree(private val onFailure: (String) -> Unit) : Timber.Tree() {
+        override fun isLoggable(tag: String?, priority: Int) = priority >= android.util.Log.INFO
+
+        override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
+            if (message.startsWith("NETDIAG") || message.startsWith("LiveLogs")) return
+            if (NetDiag.isNetworkFailure(message, t)) onFailure(if (message.startsWith("Sync state=Offline")) "offline" else "error:${tag ?: "?"}")
         }
     }
 
