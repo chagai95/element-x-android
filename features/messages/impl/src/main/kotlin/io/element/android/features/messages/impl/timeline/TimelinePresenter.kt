@@ -29,6 +29,8 @@ import io.element.android.features.messages.impl.UserEventPermissions
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.ResolveVerifiedUserSendFailureEvent
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.ResolveVerifiedUserSendFailureState
 import io.element.android.features.messages.impl.timeline.chagai.RoomEventsFilter
+import io.element.android.features.messages.impl.timeline.chagai.boggle.BoggleProtocol
+import io.element.android.features.messages.impl.timeline.chagai.boggle.BoggleTimeline
 import io.element.android.features.messages.impl.timeline.components.MessageShieldData
 import io.element.android.features.messages.impl.timeline.factories.TimelineItemsFactory
 import io.element.android.features.messages.impl.timeline.factories.TimelineItemsFactoryConfig
@@ -125,6 +127,7 @@ class TimelinePresenter(
     )
     private var timelineItems by mutableStateOf<ImmutableList<TimelineItem>>(persistentListOf())
     private val roomEventsFilter = RoomEventsFilter()
+    private val boggleTimeline = BoggleTimeline()
 
     private val focusRequestState: MutableState<FocusRequestState> = mutableStateOf(FocusRequestState.None)
 
@@ -232,6 +235,11 @@ class TimelinePresenter(
                 is TimelineEvent.StopLiveLocationShare -> sessionCoroutineScope.launch {
                     liveLocationShareManager.stopShare(room.roomId)
                 }
+                // Fork (Boggle in the chat): Ready on a waiting Boggle game
+                is TimelineEvent.BoggleReady -> sessionCoroutineScope.launch {
+                    room.sendRawEvent(BoggleProtocol.EV_READY, BoggleProtocol.readyContent(event.gameId).toString())
+                        .onFailure { Timber.tag(tag).e(it, "Failed to send Boggle ready") }
+                }
                 is TimelineEvent.FocusOnEvent -> sessionCoroutineScope.launch {
                     focusRequestState.value = FocusRequestState.Requested(event.eventId, event.debounce)
                     delay(event.debounce)
@@ -332,7 +340,10 @@ class TimelinePresenter(
             combine(
                 timelineItemsFactory.timelineItems,
                 RoomEventsRepository.showEvents(room.roomId.value),
-            ) { items, showEvents -> roomEventsFilter.apply(items, showEvents) }
+            ) { items, showEvents ->
+                // Fork (Boggle in the chat): Boggle events become Boggle rows instead of "Unsupported event"
+                boggleTimeline.apply(roomEventsFilter.apply(items, showEvents), room.roomId.value, room.sessionId.value)
+            }
                 .flowOn(dispatchers.computation)
                 .onEach { newTimelineItems ->
                     timelineItemIndexer.process(newTimelineItems)

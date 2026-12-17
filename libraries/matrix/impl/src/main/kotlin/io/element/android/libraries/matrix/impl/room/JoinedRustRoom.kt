@@ -546,6 +546,13 @@ class JoinedRustRoom(
         }
     }
 
+    // Fork (Matrix Chat, Boggle in the chat)
+    override suspend fun sendRawEvent(eventType: String, contentJson: String): Result<Unit> = withContext(roomDispatcher) {
+        runCatchingExceptions {
+            innerRoom.sendRaw(eventType, contentJson)
+        }
+    }
+
     override suspend fun sendLiveLocation(geoUri: String): Result<Unit> = withContext(roomDispatcher) {
         runCatchingExceptions {
             innerRoom.sendLiveLocation(geoUri)

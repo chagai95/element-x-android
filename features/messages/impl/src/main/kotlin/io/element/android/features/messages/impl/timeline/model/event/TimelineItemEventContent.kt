@@ -95,6 +95,7 @@ fun TimelineItemEventContent.canReact(): Boolean =
         is TimelineItemRedactedContent,
         is TimelineItemLegacyCallInviteContent,
         is TimelineItemRtcNotificationContent,
+        is TimelineItemBoggleContent,
         TimelineItemUnknownContent -> false
     }
 

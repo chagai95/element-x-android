@@ -67,6 +67,9 @@ sealed interface TimelineEvent {
 
     data object StopLiveLocationShare : TimelineItemEvent
 
+    /** Fork (Boggle in the chat): the Ready button on a waiting Boggle game. */
+    data class BoggleReady(val gameId: String) : TimelineItemEvent
+
     data class ValidateMedia(
         val eventId: EventId,
         val mediaSources: List<MediaSource>,
