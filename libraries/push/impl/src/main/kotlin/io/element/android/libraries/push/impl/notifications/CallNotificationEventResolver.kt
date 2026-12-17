@@ -10,6 +10,7 @@ package io.element.android.libraries.push.impl.notifications
 
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
+import io.element.android.features.transcribetranslate.api.calllink.CallLinkRules
 import io.element.android.libraries.core.extensions.runCatchingExceptions
 import io.element.android.libraries.matrix.api.MatrixClientProvider
 import io.element.android.libraries.matrix.api.core.SessionId
@@ -24,6 +25,7 @@ import io.element.android.libraries.push.impl.notifications.model.NotifiableEven
 import io.element.android.libraries.push.impl.notifications.model.NotifiableRingingCallEvent
 import io.element.android.services.appnavstate.api.AppForegroundStateService
 import io.element.android.services.toolbox.api.strings.StringProvider
+import io.element.android.services.toolbox.api.systemclock.SystemClock
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
@@ -52,12 +54,17 @@ class DefaultCallNotificationEventResolver(
     private val stringProvider: StringProvider,
     private val appForegroundStateService: AppForegroundStateService,
     private val clientProvider: MatrixClientProvider,
+    private val systemClock: SystemClock,
 ) : CallNotificationEventResolver {
     override suspend fun resolveEvent(
         sessionId: SessionId,
         notificationData: NotificationData,
         forceNotify: Boolean
     ): Result<NotifiableEvent> = runCatchingExceptions {
+        // Fork (room call link): a classic m.call.invite rings while it is still alive, else it is a missed call.
+        (notificationData.content as? NotificationContent.MessageLike.CallInvite)?.let { invite ->
+            return@runCatchingExceptions resolveLegacyInvite(sessionId, notificationData, invite, forceNotify)
+        }
         val content = notificationData.content as? NotificationContent.MessageLike.RtcNotification
             ?: throw NotificationResolverException.UnknownError("content is not a call notify")
 
@@ -143,4 +150,53 @@ class DefaultCallNotificationEventResolver(
             }
         }
     }
+
+    private fun resolveLegacyInvite(
+        sessionId: SessionId,
+        notificationData: NotificationData,
+        content: NotificationContent.MessageLike.CallInvite,
+        forceNotify: Boolean,
+    ): NotifiableEvent = notificationData.run {
+        val ringUntil = CallLinkRules.legacyRingUntil(this.timestamp, systemClock.epochMillis())
+        if (ringUntil != null && !forceNotify) {
+            Timber.d("Classic call invite in room $roomId: ringing")
+            NotifiableRingingCallEvent(
+                sessionId = sessionId,
+                roomId = roomId,
+                eventId = eventId,
+                roomName = roomDisplayName,
+                editedEventId = null,
+                canBeReplaced = true,
+                timestamp = this.timestamp,
+                isRedacted = false,
+                isUpdated = false,
+                description = stringProvider.getString(R.string.notification_incoming_audio_call),
+                senderDisambiguatedDisplayName = getDisambiguatedDisplayName(content.senderId),
+                roomAvatarUrl = roomAvatarUrl,
+                rtcNotificationType = RtcNotificationType.RING,
+                callIntent = CallIntent.AUDIO,
+                senderId = content.senderId,
+                senderAvatarUrl = senderAvatarUrl,
+                expirationTimestamp = ringUntil,
+                isLegacyCall = true,
+            )
+        } else {
+            Timber.d("Classic call invite in room $roomId: over or forced to notify, showing it as a missed call")
+            buildNotifiableMessageEvent(
+                sessionId = sessionId,
+                senderId = content.senderId,
+                roomId = roomId,
+                eventId = eventId,
+                noisy = isNoisy,
+                timestamp = this.timestamp,
+                senderDisambiguatedDisplayName = getDisambiguatedDisplayName(content.senderId),
+                body = CallLinkRules.LEGACY_MISSED_BODY,
+                roomName = roomDisplayName,
+                roomIsDm = isDm,
+                roomAvatarPath = roomAvatarUrl,
+                senderAvatarPath = senderAvatarUrl,
+            )
+        }
+    }
 }
+

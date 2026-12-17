@@ -56,6 +56,7 @@ import io.element.android.libraries.push.impl.notifications.fixtures.aPushReques
 import io.element.android.libraries.push.impl.notifications.model.FallbackNotifiableEvent
 import io.element.android.libraries.push.impl.notifications.model.InviteNotifiableEvent
 import io.element.android.libraries.push.impl.notifications.model.NotifiableMessageEvent
+import io.element.android.libraries.push.impl.notifications.model.NotifiableRingingCallEvent
 import io.element.android.libraries.push.impl.notifications.model.ResolvedPushEvent
 import io.element.android.libraries.sessionstorage.api.SessionStore
 import io.element.android.libraries.sessionstorage.test.InMemorySessionStore
@@ -806,46 +807,43 @@ class DefaultNotifiableEventResolverTest : RobolectricTest() {
     }
 
     @Test
-    fun `resolve CallInvite`() = runTest {
+    fun `resolve CallInvite - fork - goes through CallNotificationEventResolver (rings like Element Call)`() = runTest {
+        val callNotificationEventResolver = FakeCallNotificationEventResolver()
         val sut = createDefaultNotifiableEventResolver(
             notificationResult = Result.success(
                 mapOf(
                     AN_EVENT_ID to Result.success(
                         aNotificationData(
-                        content = NotificationContent.MessageLike.CallInvite(A_USER_ID_2),
+                            content = NotificationContent.MessageLike.CallInvite(A_USER_ID_2),
+                        )
                     )
                 )
-                )
-            )
+            ),
+            callNotificationEventResolver = callNotificationEventResolver,
         )
+        val ringing = NotifiableRingingCallEvent(
+            sessionId = A_SESSION_ID,
+            roomId = A_ROOM_ID,
+            eventId = AN_EVENT_ID,
+            editedEventId = null,
+            description = "📞 Incoming call",
+            canBeReplaced = true,
+            isRedacted = false,
+            isUpdated = false,
+            roomName = A_ROOM_NAME,
+            senderId = A_USER_ID_2,
+            senderDisambiguatedDisplayName = A_USER_NAME_2,
+            senderAvatarUrl = null,
+            rtcNotificationType = RtcNotificationType.RING,
+            callIntent = CallIntent.AUDIO,
+            timestamp = A_TIMESTAMP,
+            expirationTimestamp = A_TIMESTAMP + 60_000,
+            isLegacyCall = true,
+        )
+        callNotificationEventResolver.resolveEventLambda = { _, _, _ -> Result.success(ringing) }
         val request = aPushRequest(A_SESSION_ID, A_ROOM_ID, AN_EVENT_ID, "firebase")
         val result = sut.resolveEvents(A_SESSION_ID, listOf(request))
-        val expectedResult = ResolvedPushEvent.Event(
-            NotifiableMessageEvent(
-                sessionId = A_SESSION_ID,
-                roomId = A_ROOM_ID,
-                eventId = AN_EVENT_ID,
-                editedEventId = null,
-                canBeReplaced = false,
-                senderId = A_USER_ID_2,
-                noisy = false,
-                timestamp = A_TIMESTAMP,
-                senderDisambiguatedDisplayName = A_USER_NAME_2,
-                body = "Unsupported call",
-                imageUriString = null,
-                imageMimeType = null,
-                threadId = null,
-                roomName = A_ROOM_NAME,
-                roomAvatarPath = null,
-                senderAvatarPath = null,
-                soundName = null,
-                outGoingMessage = false,
-                outGoingMessageFailed = false,
-                isRedacted = false,
-                isUpdated = false
-            )
-        )
-        assertThat(result.getEvent(request)).isEqualTo(Result.success(expectedResult))
+        assertThat(result.getEvent(request)).isEqualTo(Result.success(ResolvedPushEvent.Event(ringing)))
     }
 
     @Test

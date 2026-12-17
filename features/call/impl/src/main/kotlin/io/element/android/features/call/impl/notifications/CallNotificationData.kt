@@ -30,4 +30,8 @@ data class CallNotificationData(
     // Expiration timestamp in millis since epoch
     val expirationTimestamp: Long,
     val audioOnly: Boolean,
+    // Fork (room call link): the chat's call link at ring time — Answer opens it instead of Element Call.
+    val callLink: String? = null,
+    // Fork (room call link): a classic m.call.invite (Element Web / older clients), which Element Call cannot answer.
+    val isLegacy: Boolean = false,
 ) : Parcelable

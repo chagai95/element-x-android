@@ -245,21 +245,9 @@ class DefaultNotifiableEventResolver(
                 throw NotificationResolverException.EventFilteredOut
             }
             is NotificationContent.MessageLike.CallInvite -> {
-                val notifiableMessageEvent = buildNotifiableMessageEvent(
-                    sessionId = userId,
-                    senderId = content.senderId,
-                    roomId = roomId,
-                    eventId = eventId,
-                    noisy = isNoisy,
-                    timestamp = this.timestamp,
-                    senderDisambiguatedDisplayName = getDisambiguatedDisplayName(content.senderId),
-                    body = stringProvider.getString(CommonStrings.common_unsupported_call),
-                    roomName = roomDisplayName,
-                    roomIsDm = isDm,
-                    roomAvatarPath = roomAvatarUrl,
-                    senderAvatarPath = senderAvatarUrl,
-                )
-                ResolvedPushEvent.Event(notifiableMessageEvent)
+                // Fork (room call link): a classic call rings like an Element Call one (was "Unsupported call").
+                val notifiableEvent = callNotificationEventResolver.resolveEvent(userId, this).getOrThrow()
+                ResolvedPushEvent.Event(notifiableEvent)
             }
             is NotificationContent.MessageLike.RtcNotification -> {
                 val notifiableEvent = callNotificationEventResolver.resolveEvent(userId, this).getOrThrow()

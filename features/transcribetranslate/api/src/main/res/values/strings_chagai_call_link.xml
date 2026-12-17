@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fork (Matrix Chat, "room call link"): not translated on purpose. -->
+<resources>
+    <string name="chagai_call_link_section">Calls</string>
+    <string name="chagai_call_link_title">Call link</string>
+    <string name="chagai_call_link_none">Not set. When a call rings in this chat, Answer opens this link (Jitsi, Google Meet or any web link) instead of the built-in call.</string>
+    <string name="chagai_call_link_shared">Answer opens this link. Saved in the chat: everyone here can see it.</string>
+    <string name="chagai_call_link_mine">Answer opens this link. Saved only for you (you can\'t change this chat\'s settings), on all your devices.</string>
+    <string name="chagai_call_link_join">Join call link</string>
+    <string name="chagai_call_link_dialog_text">When a call rings in this chat and you tap Answer, this link opens instead of the built-in call. Leave it empty to remove it.</string>
+    <string name="chagai_call_link_dialog_text_legacy">That was a classic call (from Element Web or another older app). Matrix Chat can\'t answer those itself. Set a call link for this chat and Answer opens it next time.</string>
+    <string name="chagai_call_link_placeholder">https://meet.chagai.website/name</string>
+    <string name="chagai_call_link_invalid">That doesn\'t look like a web link</string>
+    <string name="chagai_call_link_save">Save</string>
+    <string name="chagai_call_link_saved_chat">Call link saved for this chat</string>
+    <string name="chagai_call_link_saved_me">Call link saved for you (you can\'t change this chat\'s settings)</string>
+    <string name="chagai_call_link_cleared">Call link removed</string>
+    <string name="chagai_call_link_cannot_clear">Someone else set this chat\'s link and you can\'t remove it</string>
+    <string name="chagai_call_link_failed">Couldn\'t save the call link: %1$s</string>
+</resources>

@@ -45,7 +45,37 @@ class DefaultElementCallEntryPoint(
         expirationTimestamp: Long,
         notificationChannelId: String,
         textContent: String?,
+    ) = ring(callData, eventId, senderId, roomName, senderName, avatarUrl, timestamp, expirationTimestamp, notificationChannelId, textContent, isLegacy = false)
+
+    // Fork (room call link): classic m.call.invite calls ring through the same path.
+    override suspend fun handleIncomingLegacyCall(
+        callData: CallData,
+        eventId: EventId,
+        senderId: UserId,
+        roomName: String?,
+        senderName: String?,
+        avatarUrl: String?,
+        timestamp: Long,
+        expirationTimestamp: Long,
+        notificationChannelId: String,
+        textContent: String?,
+    ) = ring(callData, eventId, senderId, roomName, senderName, avatarUrl, timestamp, expirationTimestamp, notificationChannelId, textContent, isLegacy = true)
+
+    private suspend fun ring(
+        callData: CallData,
+        eventId: EventId,
+        senderId: UserId,
+        roomName: String?,
+        senderName: String?,
+        avatarUrl: String?,
+        timestamp: Long,
+        expirationTimestamp: Long,
+        notificationChannelId: String,
+        textContent: String?,
+        isLegacy: Boolean,
     ) {
+        // Fork (room call link): the chat's call link, fresh from the server when it answers quickly, else the last known one.
+        val callLink = CallLinkAnswer.linkFor(context, callData.roomId.value)
         val incomingCallNotificationData = CallNotificationData(
             sessionId = callData.sessionId,
             roomId = callData.roomId,
@@ -57,8 +87,10 @@ class DefaultElementCallEntryPoint(
             timestamp = timestamp,
             expirationTimestamp = expirationTimestamp,
             notificationChannelId = notificationChannelId,
-            textContent = textContent,
+            textContent = CallLinkAnswer.ringText(textContent, callLink, isLegacy),
             audioOnly = callData.isAudioCall,
+            callLink = callLink,
+            isLegacy = isLegacy,
         )
         activeCallManager.registerIncomingCall(notificationData = incomingCallNotificationData)
     }

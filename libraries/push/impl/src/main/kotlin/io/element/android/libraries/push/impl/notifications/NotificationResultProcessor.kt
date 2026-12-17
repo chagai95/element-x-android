@@ -254,12 +254,32 @@ class DefaultNotificationResultProcessor(
 
     private suspend fun handleRingingCallEvent(notifiableEvent: NotifiableRingingCallEvent) {
         Timber.i("## handleInternal() : Incoming call.")
+        // Fork (room call link): the call screen rings for this event — a "Ring like a call" early ring for it stops.
+        runCatching { io.element.android.libraries.push.impl.notifications.chagai.DefaultEarlyRing.onNotARing(notifiableEvent.eventId.value) }
+        // Fork (room call link): classic m.call.invite calls ring through the same screen.
+        val callData = CallData(
+            sessionId = notifiableEvent.sessionId,
+            roomId = notifiableEvent.roomId,
+            isAudioCall = notifiableEvent.callIntent == CallIntent.AUDIO
+        )
+        val channelId = notificationChannels.getChannelForIncomingCall(ring = true)
+        if (notifiableEvent.isLegacyCall) {
+            elementCallEntryPoint.handleIncomingLegacyCall(
+                callData = callData,
+                eventId = notifiableEvent.eventId,
+                senderId = notifiableEvent.senderId,
+                roomName = notifiableEvent.roomName,
+                senderName = notifiableEvent.senderDisambiguatedDisplayName,
+                avatarUrl = notifiableEvent.roomAvatarUrl,
+                timestamp = notifiableEvent.timestamp,
+                expirationTimestamp = notifiableEvent.expirationTimestamp,
+                notificationChannelId = channelId,
+                textContent = notifiableEvent.description,
+            )
+            return
+        }
         elementCallEntryPoint.handleIncomingCall(
-            callData = CallData(
-                sessionId = notifiableEvent.sessionId,
-                roomId = notifiableEvent.roomId,
-                isAudioCall = notifiableEvent.callIntent == CallIntent.AUDIO
-            ),
+            callData = callData,
             eventId = notifiableEvent.eventId,
             senderId = notifiableEvent.senderId,
             roomName = notifiableEvent.roomName,
@@ -267,7 +287,7 @@ class DefaultNotificationResultProcessor(
             avatarUrl = notifiableEvent.roomAvatarUrl,
             timestamp = notifiableEvent.timestamp,
             expirationTimestamp = notifiableEvent.expirationTimestamp,
-            notificationChannelId = notificationChannels.getChannelForIncomingCall(ring = true),
+            notificationChannelId = channelId,
             textContent = notifiableEvent.description,
         )
     }

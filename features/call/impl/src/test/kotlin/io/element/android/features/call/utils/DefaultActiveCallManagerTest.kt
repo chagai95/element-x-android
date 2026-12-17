@@ -139,6 +139,58 @@ class DefaultActiveCallManagerTest : RobolectricTest() {
             .with(value(A_SESSION_ID), value(A_ROOM_ID_2), value(AN_EVENT_ID))
     }
 
+    // --- Fork (room call link) ---
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `fork - the same room announced twice (classic + Element Call) rings once and leaves no missed call`() = runTest {
+        val addMissedCallNotificationLambda = lambdaRecorder<SessionId, RoomId, EventId, Unit> { _, _, _ -> }
+        val manager = createActiveCallManager(
+            onMissedCallNotificationHandler = FakeOnMissedCallNotificationHandler(addMissedCallNotificationLambda = addMissedCallNotificationLambda),
+        )
+        manager.registerIncomingCall(aCallNotificationData(isLegacy = true))
+        val first = manager.activeCall.value
+        manager.registerIncomingCall(aCallNotificationData(isLegacy = false))
+        assertThat(manager.activeCall.value).isEqualTo(first)
+        advanceTimeBy(1)
+        addMissedCallNotificationLambda.assertions().isNeverCalled()
+    }
+
+    @Test
+    fun `fork - answered with the call link stops ringing without declining`() = runTest {
+        setupShadowPowerManager()
+        val notificationManagerCompat = mockk<NotificationManagerCompat>(relaxed = true)
+        val room = mockk<JoinedRoom>(relaxed = true)
+        val matrixClient = FakeMatrixClient().apply { givenGetRoomResult(A_ROOM_ID, room) }
+        val manager = createActiveCallManager(
+            matrixClientProvider = FakeMatrixClientProvider({ Result.success(matrixClient) }),
+            notificationManagerCompat = notificationManagerCompat,
+        )
+        val data = aCallNotificationData(roomId = A_ROOM_ID, callLink = "https://meet.chagai.website/molly")
+        manager.registerIncomingCall(data)
+        manager.stopRingingAnsweredOutside(CallData(data.sessionId, data.roomId, false))
+        assertThat(manager.activeCall.value).isNull()
+        assertThat(manager.activeWakeLock?.isHeld).isFalse()
+        verify { notificationManagerCompat.cancel(notificationId) }
+        coVerify(exactly = 0) { room.declineCall(notificationEventId = data.eventId) }
+    }
+
+    @Test
+    fun `fork - declining a classic call does not send an Element Call decline`() = runTest {
+        setupShadowPowerManager()
+        val room = mockk<JoinedRoom>(relaxed = true)
+        val matrixClient = FakeMatrixClient().apply { givenGetRoomResult(A_ROOM_ID, room) }
+        val manager = createActiveCallManager(
+            matrixClientProvider = FakeMatrixClientProvider({ Result.success(matrixClient) }),
+            notificationManagerCompat = mockk(relaxed = true),
+        )
+        val data = aCallNotificationData(roomId = A_ROOM_ID, isLegacy = true)
+        manager.registerIncomingCall(data)
+        manager.hangUpCall(CallData(data.sessionId, data.roomId, false))
+        assertThat(manager.activeCall.value).isNull()
+        coVerify(exactly = 0) { room.declineCall(notificationEventId = data.eventId) }
+    }
+
     @Test
     fun `incomingCallTimedOut - when there isn't an active call does nothing`() = runTest {
         val addMissedCallNotificationLambda = lambdaRecorder<SessionId, RoomId, EventId, Unit> { _, _, _ -> }
@@ -387,6 +439,33 @@ class DefaultActiveCallManagerTest : RobolectricTest() {
         advanceTimeBy(1)
 
         assertThat(manager.activeCall.value).isNull()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `fork - an Element Call ending after it was answered with a link does not cancel the classic call ringing now`() = runTest {
+        setupShadowPowerManager()
+        val room = FakeBaseRoom().apply { givenRoomInfo(aRoomInfo(hasRoomCall = true)) }
+        val client = FakeMatrixClient().apply { givenGetRoomResult(A_ROOM_ID, room) }
+        val addMissed = lambdaRecorder<SessionId, RoomId, EventId, Unit> { _, _, _ -> }
+        val manager = createActiveCallManager(
+            matrixClientProvider = FakeMatrixClientProvider(getClient = { Result.success(client) }),
+            onMissedCallNotificationHandler = FakeOnMissedCallNotificationHandler(addMissedCallNotificationLambda = addMissed),
+            notificationManagerCompat = mockk(relaxed = true),
+        )
+        // An Element Call rings and is answered with the chat's link.
+        val ec = aCallNotificationData(callLink = "https://meet.chagai.website/x", expirationTimestamp = 60_000)
+        manager.registerIncomingCall(ec)
+        advanceTimeBy(1)
+        manager.stopRingingAnsweredOutside(CallData(ec.sessionId, ec.roomId, false))
+        // Now a classic call rings in the same chat…
+        manager.registerIncomingCall(aCallNotificationData(isLegacy = true, expirationTimestamp = 60_000))
+        advanceTimeBy(1)
+        // …and the earlier Element Call ends (its member leaves).
+        room.givenRoomInfo(aRoomInfo(hasRoomCall = false))
+        advanceTimeBy(1)
+        assertThat(manager.activeCall.value?.callState).isInstanceOf(CallState.Ringing::class.java)
+        addMissed.assertions().isNeverCalled()
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

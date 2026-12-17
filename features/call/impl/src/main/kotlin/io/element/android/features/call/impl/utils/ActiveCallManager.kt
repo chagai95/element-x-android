@@ -87,6 +87,12 @@ interface ActiveCallManager {
      * @param callData The data about the call.
      */
     suspend fun joinedCall(callData: CallData)
+
+    /**
+     * Fork (room call link): Answer opened the chat's call link (or the chat, for a classic call) instead of
+     * Element Call — stop ringing without declining and without a "missed call".
+     */
+    suspend fun stopRingingAnsweredOutside(callData: CallData) {}
 }
 
 @SingleIn(AppScope::class)
@@ -137,6 +143,13 @@ class DefaultActiveCallManager(
 
             appForegroundStateService.updateHasRingingCall(true)
             Timber.tag(tag).d("Received incoming call for room id: ${notificationData.roomId}, ringDuration(ms): $ringDuration")
+            // Fork (room call link): the same call announced twice (a classic m.call.invite and an Element Call ring,
+            // or a push repeated) must not ring twice nor leave a "missed call" behind.
+            val ringing = (activeCall.value?.callState as? CallState.Ringing)?.notificationData
+            if (ringing != null && ringing.sessionId == notificationData.sessionId && ringing.roomId == notificationData.roomId) {
+                Timber.tag(tag).d("Already ringing for this room, ignoring the second announcement (legacy=${notificationData.isLegacy})")
+                return
+            }
             if (activeCall.value != null) {
                 displayMissedCallNotification(notificationData)
                 Timber.tag(tag).w("Already have an active call, ignoring incoming call: $notificationData")
@@ -223,7 +236,10 @@ class DefaultActiveCallManager(
             Timber.tag(tag).w("Call type $callData does not match the active call type, ignoring")
             return@withLock
         }
-        if (currentActiveCall.callState is CallState.Ringing) {
+        if (currentActiveCall.callState is CallState.Ringing && currentActiveCall.callState.notificationData.isLegacy) {
+            // Fork (room call link): a classic m.call.invite has no Element Call to decline; it just stops ringing here.
+            Timber.tag(tag).d("Declined a classic call locally")
+        } else if (currentActiveCall.callState is CallState.Ringing) {
             // Decline the call
             val notificationData = currentActiveCall.callState.notificationData
             matrixClientProvider.getOrRestore(notificationData.sessionId).getOrNull()
@@ -240,6 +256,20 @@ class DefaultActiveCallManager(
             Timber.tag(tag).d("Releasing partial wakelock after hang up")
             activeWakeLock.release()
         }
+        timedOutCallJob?.cancel()
+        activeCall.value = null
+    }
+
+    override suspend fun stopRingingAnsweredOutside(callData: CallData) = mutex.withLock {
+        val current = activeCall.value
+        if (current?.callState !is CallState.Ringing || current.callData.roomId != callData.roomId) {
+            // Already stopped (timed out, declined elsewhere): just make sure nothing is left on screen.
+            cancelIncomingCallNotification()
+            return@withLock
+        }
+        Timber.tag(tag).d("Answered outside Element Call: stop ringing")
+        cancelIncomingCallNotification()
+        if (activeWakeLock?.isHeld == true) activeWakeLock.release()
         timedOutCallJob?.cancel()
         activeCall.value = null
     }
@@ -275,6 +305,8 @@ class DefaultActiveCallManager(
             textContent = notificationData.textContent,
             expirationTimestamp = notificationData.expirationTimestamp,
             audioOnly = notificationData.audioOnly,
+            callLink = notificationData.callLink,
+            isLegacy = notificationData.isLegacy,
         ) ?: return
         runCatchingExceptions {
             notificationManagerCompat.notify(
@@ -345,9 +377,14 @@ class DefaultActiveCallManager(
         // This will observe ringing calls and ensure they're terminated if the room call is cancelled or if the user
         // has joined the call from another session.
         activeCall
-            .filterNotNull()
-            .filter { it.callState is CallState.Ringing }
+            // Fork (room call link): no filterNotNull/filter here — when the ringing call ends (answered with a link,
+            // declined) or a classic m.call.invite rings, the previous room's watcher must be dropped, else that room's
+            // Element Call ending later "cancels" whatever rings now as a missed call. A classic call is not a MatrixRTC
+            // room call, so the room's call state never cancels it.
             .flatMapLatest { activeCall ->
+                if (activeCall == null || activeCall.callState !is CallState.Ringing || activeCall.callState.notificationData.isLegacy) {
+                    return@flatMapLatest flowOf()
+                }
                 val callData = activeCall.callData
                 // Get a flow of updated `hasRoomCall` and `activeRoomCallParticipants` values for the room
                 val room = matrixClientProvider.getOrRestore(callData.sessionId).getOrNull()?.getRoom(callData.roomId) ?: run {
@@ -358,11 +395,12 @@ class DefaultActiveCallManager(
                     Timber.tag(tag).d("Has room call status changed for ringing call: ${it.hasRoomCall}")
                     it.hasRoomCall to (callData.sessionId in it.activeRoomCallParticipants)
                 }
+                    // Fork: per ringing call (inside flatMapLatest), so each new ring starts from its own first value.
+                    // We only want to check if the room active call status changes
+                    .distinctUntilChanged()
+                    // Skip the first one, we're not interested in it (if the check below passes, it had to be active anyway)
+                    .drop(1)
             }
-            // We only want to check if the room active call status changes
-            .distinctUntilChanged()
-            // Skip the first one, we're not interested in it (if the check below passes, it had to be active anyway)
-            .drop(1)
             .onEach { (roomHasActiveCall, userIsInTheCall) ->
                 if (!roomHasActiveCall) {
                     // The call was cancelled

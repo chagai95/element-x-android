@@ -17,6 +17,7 @@ dependencies {
     // Fork (Matrix Chat, chagai.22): voice-message transcripts and message translation from his
     // own server, like his Cinny web app. Everything lives in this module; the timeline, the
     // action sheet, room details and Settings only call into it (one-line hooks).
+    implementation(projects.appconfig)
     implementation(projects.libraries.designsystem)
     implementation(projects.libraries.matrix.api)
     implementation(projects.libraries.uiStrings)

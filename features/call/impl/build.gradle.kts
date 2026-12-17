@@ -66,6 +66,9 @@ setupDependencyInjection()
 
 dependencies {
     implementation(projects.appconfig)
+    // Fork (room call link): the chat's call link + opening it.
+    implementation(projects.features.transcribetranslate.api)
+    implementation(projects.libraries.deeplink.api)
     implementation(projects.features.enterprise.api)
     implementation(projects.libraries.architecture)
     implementation(projects.libraries.androidutils)

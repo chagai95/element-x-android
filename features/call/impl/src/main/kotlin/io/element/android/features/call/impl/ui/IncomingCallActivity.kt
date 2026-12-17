@@ -21,6 +21,7 @@ import dev.zacsweers.metro.Inject
 import io.element.android.compound.colors.SemanticColorsLightDark
 import io.element.android.features.call.api.CallData
 import io.element.android.features.call.api.ElementCallEntryPoint
+import io.element.android.features.call.impl.CallLinkAnswer
 import io.element.android.features.call.impl.di.CallBindings
 import io.element.android.features.call.impl.notifications.CallNotificationData
 import io.element.android.features.call.impl.utils.ActiveCallManager
@@ -29,6 +30,7 @@ import io.element.android.features.enterprise.api.EnterpriseService
 import io.element.android.libraries.architecture.bindings
 import io.element.android.libraries.core.meta.BuildMeta
 import io.element.android.libraries.designsystem.theme.ElementThemeApp
+import io.element.android.libraries.deeplink.api.DeepLinkCreator
 import io.element.android.libraries.di.annotations.AppCoroutineScope
 import io.element.android.libraries.featureflag.api.FeatureFlagService
 import io.element.android.libraries.preferences.api.store.AppPreferencesStore
@@ -69,6 +71,10 @@ class IncomingCallActivity : AppCompatActivity() {
 
     @AppCoroutineScope
     @Inject lateinit var appCoroutineScope: CoroutineScope
+
+    // Fork (room call link)
+    @Inject
+    lateinit var deepLinkCreator: DeepLinkCreator
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -117,6 +123,12 @@ class IncomingCallActivity : AppCompatActivity() {
     }
 
     private fun onAnswer(notificationData: CallNotificationData) {
+        // Fork (room call link): the chat's call link / a classic call → not Element Call.
+        if (CallLinkAnswer.needsForkAnswer(notificationData.callLink ?: CallLinkAnswer.cachedLink(this, notificationData.roomId.value), notificationData.isLegacy)) {
+            CallLinkAnswerActivity.answer(this, notificationData, activeCallManager, elementCallEntryPoint, deepLinkCreator, appCoroutineScope)
+            finish()
+            return
+        }
         elementCallEntryPoint.startCall(
             CallData(
                 sessionId = notificationData.sessionId,
