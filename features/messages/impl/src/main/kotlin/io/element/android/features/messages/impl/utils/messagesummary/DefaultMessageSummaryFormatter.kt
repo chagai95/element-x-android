@@ -70,7 +70,7 @@ class DefaultMessageSummaryFormatter(
                     "$extensions +${count - 3}"
                 }
             }
-            is TimelineItemLegacyCallInviteContent -> "Call" // Fork (call link, chagai.46)
+            is TimelineItemLegacyCallInviteContent -> "Call" // Fork (call link, chagai.47)
             is TimelineItemRtcNotificationContent -> when (content.state) {
                 is RtcNotificationState.Declined -> {
                     if (content.state.byMe) {

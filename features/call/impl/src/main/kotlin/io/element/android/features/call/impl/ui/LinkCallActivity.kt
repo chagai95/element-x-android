@@ -70,7 +70,7 @@ import kotlinx.coroutines.launch
 import timber.log.Timber
 
 /**
- * Fork (Matrix Chat, "call link", chagai.46): the **outgoing call screen** for a chat that has a call
+ * Fork (Matrix Chat, "call link", chagai.47): the **outgoing call screen** for a chat that has a call
  * link. The normal call button opens it. It rings the other side (classic call), shows "Calling…",
  * and when they answer it opens the chat's link; declined / no answer → it says so and closes,
  * without opening anything. The call itself: [OutgoingLinkCall].

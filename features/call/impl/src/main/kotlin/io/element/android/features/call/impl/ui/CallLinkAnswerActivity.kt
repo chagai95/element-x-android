@@ -59,7 +59,7 @@ class CallLinkAnswerActivity : Activity() {
             when (action) {
                 is CallLinkAnswer.Action.OpenLink -> {
                     appCoroutineScope.launch { activeCallManager.stopRingingAnsweredOutside(callData) }
-                    // Fork (call link, chagai.46): tell the caller we answered — their phone then opens the same link.
+                    // Fork (call link, chagai.47): tell the caller we answered — their phone then opens the same link.
                     val callId = data.legacyCallId
                     if (data.isLegacy && callId != null) {
                         appCoroutineScope.launch {

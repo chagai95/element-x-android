@@ -43,7 +43,7 @@ import timber.log.Timber
 
 /**
  * Fork (Matrix Chat, "room call link"): room details → "Calls" → **Call link** (tap to edit). With a link set,
- * the normal call button rings the other side and, once they answer, both phones open the link (chagai.46).
+ * the normal call button rings the other side and, once they answer, both phones open the link (chagai.47).
  * Storage and precedence: [CallLinkRules].
  */
 @Composable
@@ -90,7 +90,7 @@ fun CallLinkTopBarButton(roomId: String) {
     val ask by CallLinkRepository.askToSet.collectAsState()
     LaunchedEffect(roomId) { CallLinkRepository.refresh(roomId) }
     val link = links[roomId]
-    // chagai.46: no "Join call link" button any more (he asked for the normal call button to do it) — this only keeps
+    // chagai.47: no "Join call link" button any more (he asked for the normal call button to do it) — this only keeps
     // the chat's link fresh on the phone, so the call button knows the chat has one.
     if (ask == roomId) {
         CallLinkDialog(roomId = roomId, current = link?.url, legacyCall = true, onDone = { CallLinkRepository.clearAskToSet() })

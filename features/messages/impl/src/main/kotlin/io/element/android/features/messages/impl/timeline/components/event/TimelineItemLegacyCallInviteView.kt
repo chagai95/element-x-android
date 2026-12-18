@@ -38,7 +38,7 @@ fun TimelineItemLegacyCallInviteView(
         Text(
             color = ElementTheme.colors.textSecondary,
             style = ElementTheme.typography.fontBodyMdRegular,
-            // Fork (call link, chagai.46): classic calls ring and work here now (call link), so no "Unsupported call".
+            // Fork (call link, chagai.47): classic calls ring and work here now (call link), so no "Unsupported call".
             text = "Call",
             textAlign = TextAlign.Start,
         )

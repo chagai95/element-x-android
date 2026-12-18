@@ -240,7 +240,7 @@ class DefaultActiveCallManager(
         }
         if (currentActiveCall.callState is CallState.Ringing && currentActiveCall.callState.notificationData.isLegacy) {
             // Fork (room call link): a classic m.call.invite has no Element Call to decline.
-            // Fork (call link, chagai.46): when we know its call_id, tell the caller (m.call.reject) so their phone stops at once.
+            // Fork (call link, chagai.47): when we know its call_id, tell the caller (m.call.reject) so their phone stops at once.
             val data = currentActiveCall.callState.notificationData
             val callId = data.legacyCallId
             if (callId != null) {
@@ -396,7 +396,7 @@ class DefaultActiveCallManager(
                     return@flatMapLatest flowOf()
                 }
                 if (activeCall.callState.notificationData.isLegacy) {
-                    // Fork (call link, chagai.46): a classic call stops when the caller hangs up (→ missed call) or another
+                    // Fork (call link, chagai.47): a classic call stops when the caller hangs up (→ missed call) or another
                     // of his devices answered/declined it (→ no missed call). Hang-ups are not pushed, so ask the server.
                     return@flatMapLatest legacyCallEnded(activeCall.callState.notificationData)
                 }
@@ -430,7 +430,7 @@ class DefaultActiveCallManager(
             .launchIn(coroutineScope)
     }
 
-    /** Fork (call link, chagai.46): (roomHasActiveCall, userIsInTheCall) in the terms of the watcher below. */
+    /** Fork (call link, chagai.47): (roomHasActiveCall, userIsInTheCall) in the terms of the watcher below. */
     private fun legacyCallEnded(data: CallNotificationData) = flow {
         val callId = data.legacyCallId ?: return@flow
         val me = LinkCall.me() ?: return@flow

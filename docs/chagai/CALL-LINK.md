@@ -1,8 +1,8 @@
-# Per-chat "Call link": the call button rings, both phones meet on the link (chagai.44 → reworked in chagai.46)
+# Per-chat "Call link": the call button rings, both phones meet on the link (chagai.44 → reworked in chagai.47)
 
 Card `matrix-chat-room-call-link`. Asked 2026-12-17, reworked 2026-12-18.
 
-## What he gets (chagai.46)
+## What he gets (chagai.47)
 - Chat → room details → **Calls → Call link**: type a link (Jitsi e.g. `meet.chagai.website/molly`, Google Meet, any https URL); blank removes it.
 - In that chat, the **normal call button** (voice or video, top bar / room details / member page) does this:
   1. **Caller**: a "Calling… / Ringing…" screen with a ringback tone and a hang-up button. The other phone **rings** like a real
@@ -22,7 +22,7 @@ Card `matrix-chat-room-call-link`. Asked 2026-12-17, reworked 2026-12-18.
 3. Reading: account data wins over state (his own choice beats one someone else set). `{}` = cleared (Matrix has no delete).
 4. Only `http(s)` URLs are accepted (a call link must never launch an arbitrary scheme). Bare hosts get `https://`.
 
-## chagai.46: how the two phones talk (decision + why)
+## chagai.47: how the two phones talk (decision + why)
 **Classic Matrix VoIP signalling, sent by the app through the client API, unencrypted:**
 
 | Step | Event | Content (besides `call_id`, `party_id`, `version: "1"`) |
@@ -67,7 +67,7 @@ call button → `DefaultElementCallEntryPoint.startCall` → (chat has a cached 
 (`CallLinkTopBarButton`, now invisible), so the call button knows the chat has one.
 
 ## Limits (known)
-- **The other side needs Matrix Chat chagai.46 or newer** to ring + answer into the link. Stock Element X shows the classic
+- **The other side needs Matrix Chat chagai.47 or newer** to ring + answer into the link. Stock Element X shows the classic
   call as "Unsupported call" and does not ring → the caller gets "No answer" after 60 s. Element Web rings, but answering
   tries a real WebRTC call with the placeholder SDP and fails → the caller sees "Call ended" (no redirect).
 - The callee's phone must receive pushes (e.g. Molly's account had **no pusher** on 2026-12-17 — then it only rings while the

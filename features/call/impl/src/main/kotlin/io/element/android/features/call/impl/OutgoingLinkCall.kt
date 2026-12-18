@@ -22,7 +22,7 @@ import kotlinx.coroutines.withContext
 import timber.log.Timber
 
 /**
- * Fork (Matrix Chat, "call link", chagai.46): the **caller's** side of a call in a chat that has a
+ * Fork (Matrix Chat, "call link", chagai.47): the **caller's** side of a call in a chat that has a
  * call link. The normal call button lands here (see `DefaultElementCallEntryPoint.startCall`).
  *
  * 1. Sends a classic `m.call.invite` carrying the chat's link → the other phone rings.

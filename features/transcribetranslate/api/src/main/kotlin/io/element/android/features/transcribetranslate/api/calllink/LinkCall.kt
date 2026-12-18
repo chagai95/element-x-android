@@ -18,7 +18,7 @@ import java.net.URLEncoder
 import kotlin.random.Random
 
 /**
- * Fork (Matrix Chat, "call link", chagai.46): a **ringing call that meets on the chat's call link**.
+ * Fork (Matrix Chat, "call link", chagai.47): a **ringing call that meets on the chat's call link**.
  *
  * Why classic call signalling (`m.call.invite` / `m.call.answer` / `m.call.reject` / `m.call.hangup`)
  * and not an Element Call ring: the caller must learn *that the other side answered*. With classic

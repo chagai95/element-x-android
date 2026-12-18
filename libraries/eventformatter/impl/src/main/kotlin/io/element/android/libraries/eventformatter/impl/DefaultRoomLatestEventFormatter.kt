@@ -122,7 +122,7 @@ class DefaultRoomLatestEventFormatter(
                 val message = sp.getString(CommonStrings.common_shared_live_location)
                 message.prefixIfNeeded(senderDisambiguatedDisplayName, isDmRoom, isOutgoing)
             }
-            is LegacyCallInviteContent -> "📞 Call" // Fork (call link, chagai.46): was "Unsupported call"
+            is LegacyCallInviteContent -> "📞 Call" // Fork (call link, chagai.47): was "Unsupported call"
             is CallNotifyContent -> rtcNotificationContentFormatter.format(content, isDmRoom)
         }?.take(DEFAULT_SAFE_LENGTH)
     }

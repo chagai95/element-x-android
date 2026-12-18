@@ -33,7 +33,7 @@ class DefaultElementCallEntryPoint(
     }
 
     override fun startCall(callData: CallData) {
-        // Fork (call link, chagai.46): in a chat with a call link the call button rings the other side with a
+        // Fork (call link, chagai.47): in a chat with a call link the call button rings the other side with a
         // classic call and, once they answer, both meet on the link (LinkCallActivity / OutgoingLinkCall).
         if (LinkCall.isAvailable && CallLinkAnswer.cachedLink(context, callData.roomId.value) != null) {
             context.startActivity(LinkCallActivity.intent(context, callData))
@@ -82,7 +82,7 @@ class DefaultElementCallEntryPoint(
         textContent: String?,
         isLegacy: Boolean,
     ) {
-        // Fork (call link, chagai.46): a classic call from another Matrix Chat carries the caller's link — both meet there.
+        // Fork (call link, chagai.47): a classic call from another Matrix Chat carries the caller's link — both meet there.
         val invite = if (isLegacy) LinkCall.fetchInvite(callData.roomId.value, eventId.value) else null
         // Fork (room call link): else the chat's call link, fresh from the server when it answers quickly, else the last known one.
         val callLink = invite?.link ?: CallLinkAnswer.linkFor(context, callData.roomId.value)
