@@ -82,10 +82,26 @@ class BoggleTimeline(
         for (ev in extra.sortedByDescending { it.ts }) {
             if (ev.ts < oldestLoaded) continue
             val row = synthetic(ev, content(ev), me, names, senders[ev.sender])
-            val at = out.indexOfFirst { (it.timeMillis() ?: Long.MAX_VALUE) <= ev.ts }
-            if (at < 0) out.add(row) else out.add(at, row)
+            out.add(insertAt(out, ev.ts), row)
         }
         return out
+    }
+
+    /**
+     * Where an event of time [ts] goes in the newest-first list: right below the next newer row when
+     * that row is from the same day (so it stays under that day's heading), else just above the first
+     * row that is not newer.
+     */
+    private fun insertAt(out: List<TimelineItem>, ts: Long): Int {
+        val newer = out.indexOfLast { (it.timeMillis() ?: Long.MIN_VALUE) > ts }
+        if (newer >= 0 && sameDay(out[newer].timeMillis()!!, ts)) return newer + 1
+        val notNewer = out.indexOfFirst { (it.timeMillis() ?: Long.MAX_VALUE) <= ts }
+        return if (notNewer < 0) out.size else notNewer
+    }
+
+    private fun sameDay(a: Long, b: Long): Boolean {
+        val f = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.ROOT)
+        return f.format(Date(a)) == f.format(Date(b))
     }
 
     private fun TimelineItem.timeMillis(): Long? = when (this) {

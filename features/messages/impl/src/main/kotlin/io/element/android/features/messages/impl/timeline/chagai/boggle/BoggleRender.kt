@@ -56,8 +56,7 @@ object BoggleRender {
 
     private fun lookNew(event: BoggleProtocol.Event, game: BoggleProtocol.Game?, me: String, name: (String) -> String, now: Long): BoggleLook {
         val host = name(event.sender)
-        val dur = durationLabel(game?.plannedDurationS ?: BoggleProtocol.DEFAULT_DURATION_S)
-        val title = "🎲 $host started Boggle ($dur)"
+        val title = "🎲 $host started Boggle" + if (game?.durationKnown == true) " (${durationLabel(game.plannedDurationS)})" else ""
         if (game == null) return BoggleLook(title)
         val lines = ArrayList<String>()
         when {
@@ -65,7 +64,7 @@ object BoggleRender {
                 ": " + game.start.players.joinToString(", ") { name(it) }
             game.ended -> lines += "Closed before it started."
             game.points != null -> lines += "Finished."
-            !game.isOpen(now) -> lines += "Nobody started it in time."
+            !game.isOpen(now) -> lines += "Timed out: it wasn't started within 5 minutes."
             else -> {
                 lines += "${game.ready.size} ready" + (if (game.ready.isEmpty()) "" else ": " + game.ready.joinToString(", ") { name(it) })
                 lines += if (game.host == me) "Start it with /bogglestart when everyone is ready." else "$host starts it when everyone is ready."

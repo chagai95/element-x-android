@@ -56,8 +56,8 @@ object BoggleProtocol {
     const val START_LEAD_MS = 10_000L
     const val HOST_GRACE_S = 40
 
-    /** An unstarted game older than this is treated as abandoned (the app uses a similar lobby timeout). */
-    const val LOBBY_TTL_MS = 30 * 60_000L
+    /** An unstarted game older than this has timed out (the app's LOBBY_TTL_MS). */
+    const val LOBBY_TTL_MS = 5 * 60_000L
 
     /** The app's revised dice (DICE_NEW); a face "Q" is the cell "QU". */
     val DICE_NEW = listOf(
@@ -139,6 +139,8 @@ object BoggleProtocol {
         val newTs: Long,
         /** Duration announced by the .new (or the default), for the lobby line. */
         val plannedDurationS: Int,
+        /** False when the .new says nothing (the app then uses the group's own options). */
+        val durationKnown: Boolean,
         /** Ready players: as of the start once started, else right now. */
         val ready: List<String>,
         val start: Start?,
@@ -184,6 +186,7 @@ object BoggleProtocol {
                 host = host,
                 newTs = neu.ts,
                 plannedDurationS = durationOf(neu.content["rules"]) ?: DEFAULT_DURATION_S,
+                durationKnown = durationOf(neu.content["rules"]) != null,
                 ready = ready,
                 start = start,
                 words = words,
