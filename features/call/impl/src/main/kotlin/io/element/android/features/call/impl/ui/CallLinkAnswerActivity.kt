@@ -21,6 +21,7 @@ import io.element.android.features.call.impl.di.CallBindings
 import io.element.android.features.call.impl.notifications.CallNotificationData
 import io.element.android.features.call.impl.utils.ActiveCallManager
 import io.element.android.features.transcribetranslate.api.calllink.CallLinkRepository
+import io.element.android.features.transcribetranslate.api.calllink.LinkCall
 import io.element.android.features.transcribetranslate.api.ui.openCallLink
 import io.element.android.libraries.architecture.bindings
 import io.element.android.libraries.deeplink.api.DeepLinkCreator
@@ -58,6 +59,13 @@ class CallLinkAnswerActivity : Activity() {
             when (action) {
                 is CallLinkAnswer.Action.OpenLink -> {
                     appCoroutineScope.launch { activeCallManager.stopRingingAnsweredOutside(callData) }
+                    // Fork (call link, chagai.46): tell the caller we answered — their phone then opens the same link.
+                    val callId = data.legacyCallId
+                    if (data.isLegacy && callId != null) {
+                        appCoroutineScope.launch {
+                            LinkCall.send(data.roomId.value, LinkCall.TYPE_ANSWER, LinkCall.answerJson(callId, data.legacyPartyId ?: LinkCall.newPartyId()))
+                        }
+                    }
                     if (!openCallLink(activity, action.url)) openRoom(activity, data, deepLinkCreator)
                 }
                 CallLinkAnswer.Action.OpenRoomAndAsk -> {

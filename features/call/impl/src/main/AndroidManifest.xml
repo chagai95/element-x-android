@@ -60,6 +60,15 @@
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+        <!-- Fork (call link, chagai.46): outgoing call in a chat with a call link (rings, then opens the link). -->
+        <activity
+            android:name=".ui.LinkCallActivity"
+            android:configChanges="screenSize|screenLayout|orientation|keyboardHidden|keyboard|navigation|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="io.element.android.features.call.link" />
+
         <receiver
             android:name=".receivers.DeclineCallBroadcastReceiver"
             android:enabled="true"

@@ -24,6 +24,7 @@ import io.element.android.features.call.api.CallData
 import io.element.android.features.call.api.CurrentCall
 import io.element.android.features.call.impl.notifications.CallNotificationData
 import io.element.android.features.call.impl.notifications.RingingCallNotificationCreator
+import io.element.android.features.transcribetranslate.api.calllink.LinkCall
 import io.element.android.libraries.core.extensions.runCatchingExceptions
 import io.element.android.libraries.di.annotations.AppCoroutineScope
 import io.element.android.libraries.di.annotations.ApplicationContext
@@ -46,6 +47,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
@@ -237,8 +239,16 @@ class DefaultActiveCallManager(
             return@withLock
         }
         if (currentActiveCall.callState is CallState.Ringing && currentActiveCall.callState.notificationData.isLegacy) {
-            // Fork (room call link): a classic m.call.invite has no Element Call to decline; it just stops ringing here.
-            Timber.tag(tag).d("Declined a classic call locally")
+            // Fork (room call link): a classic m.call.invite has no Element Call to decline.
+            // Fork (call link, chagai.46): when we know its call_id, tell the caller (m.call.reject) so their phone stops at once.
+            val data = currentActiveCall.callState.notificationData
+            val callId = data.legacyCallId
+            if (callId != null) {
+                coroutineScope.launch {
+                    LinkCall.send(data.roomId.value, LinkCall.TYPE_REJECT, LinkCall.rejectJson(callId, data.legacyPartyId ?: LinkCall.newPartyId()))
+                }
+            }
+            Timber.tag(tag).d("Declined a classic call (caller told: ${callId != null})")
         } else if (currentActiveCall.callState is CallState.Ringing) {
             // Decline the call
             val notificationData = currentActiveCall.callState.notificationData
@@ -382,8 +392,13 @@ class DefaultActiveCallManager(
             // Element Call ending later "cancels" whatever rings now as a missed call. A classic call is not a MatrixRTC
             // room call, so the room's call state never cancels it.
             .flatMapLatest { activeCall ->
-                if (activeCall == null || activeCall.callState !is CallState.Ringing || activeCall.callState.notificationData.isLegacy) {
+                if (activeCall == null || activeCall.callState !is CallState.Ringing) {
                     return@flatMapLatest flowOf()
+                }
+                if (activeCall.callState.notificationData.isLegacy) {
+                    // Fork (call link, chagai.46): a classic call stops when the caller hangs up (→ missed call) or another
+                    // of his devices answered/declined it (→ no missed call). Hang-ups are not pushed, so ask the server.
+                    return@flatMapLatest legacyCallEnded(activeCall.callState.notificationData)
                 }
                 val callData = activeCall.callData
                 // Get a flow of updated `hasRoomCall` and `activeRoomCallParticipants` values for the room
@@ -413,6 +428,28 @@ class DefaultActiveCallManager(
                 }
             }
             .launchIn(coroutineScope)
+    }
+
+    /** Fork (call link, chagai.46): (roomHasActiveCall, userIsInTheCall) in the terms of the watcher below. */
+    private fun legacyCallEnded(data: CallNotificationData) = flow {
+        val callId = data.legacyCallId ?: return@flow
+        val me = LinkCall.me() ?: return@flow
+        while (true) {
+            delay(LinkCall.POLL_MS * 2)
+            when (LinkCall.outcomeForCallee(LinkCall.recentReplies(data.roomId.value), callId, me, data.legacyPartyId)) {
+                null -> Unit
+                is LinkCall.Outcome.HungUp -> {
+                    Timber.tag(tag).d("Classic call: the caller hung up")
+                    emit(false to false)
+                    return@flow
+                }
+                else -> {
+                    Timber.tag(tag).d("Classic call: answered/declined on another device")
+                    emit(true to true)
+                    return@flow
+                }
+            }
+        }
     }
 
     private fun observeCurrentCall() {

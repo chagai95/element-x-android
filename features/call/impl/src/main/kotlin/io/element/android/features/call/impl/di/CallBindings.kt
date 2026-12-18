@@ -14,6 +14,7 @@ import io.element.android.features.call.impl.receivers.DeclineCallBroadcastRecei
 import io.element.android.features.call.impl.ui.CallLinkAnswerActivity
 import io.element.android.features.call.impl.ui.ElementCallActivity
 import io.element.android.features.call.impl.ui.IncomingCallActivity
+import io.element.android.features.call.impl.ui.LinkCallActivity
 
 @ContributesTo(AppScope::class)
 interface CallBindings {
@@ -23,4 +24,5 @@ interface CallBindings {
 
     // Fork (room call link)
     fun inject(callLinkAnswerActivity: CallLinkAnswerActivity)
+    fun inject(linkCallActivity: LinkCallActivity)
 }
