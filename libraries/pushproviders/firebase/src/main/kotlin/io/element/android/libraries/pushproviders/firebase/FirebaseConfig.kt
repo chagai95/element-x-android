@@ -15,7 +15,7 @@ object FirebaseConfig {
      */
     // Chagai fork: Chagai's own Sygnal (it holds the FCM key for website.chagai.matrixchat);
     // matrix.org's Sygnal only knows Element's own Firebase project. See docs/chagai/PUSH.md.
-    const val PUSHER_HTTP_URL: String = "https://mx.chagai.website/sygnal/_matrix/push/v1/notify"
+    const val PUSHER_HTTP_URL: String = "https://mx.chagai.website/_matrix/push/v1/notify"
 
     const val INDEX = 0
     const val NAME = "Firebase"

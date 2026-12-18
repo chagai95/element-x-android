@@ -131,7 +131,7 @@ method**. `./release.sh` picks gplay automatically once the Firebase overlay exi
 
 ```
  Firebase route                                   UnifiedPush route
- Synapse ─POST─▶ mx.chagai.website/sygnal          Synapse ─POST─▶ matrix.gateway.unifiedpush.org
+ Synapse ─POST─▶ mx.chagai.website/_matrix/push    Synapse ─POST─▶ matrix.gateway.unifiedpush.org
    (his own Sygnal, holds the FCM key)               ─▶ ntfy.sh ─▶ ntfy app on the phone
    ─▶ Google FCM ─▶ Play services ─▶ Matrix Chat      ─▶ Matrix Chat
 ```
@@ -141,7 +141,7 @@ What the fork changes for it (config only, no upstream logic touched):
 | File | Change |
 |---|---|
 | `app/src/gplay/res/values/firebase_chagai.xml` | **generated** by `tools/chagai/firebase_overlay.py <google-services.json>`; app resources beat the library's, so Element's `vector-alpha` project is replaced without editing upstream files |
-| `FirebaseConfig.PUSHER_HTTP_URL` | `https://mx.chagai.website/sygnal/_matrix/push/v1/notify` (matrix.org's Sygnal only knows Element's own Firebase project) |
+| `FirebaseConfig.PUSHER_HTTP_URL` | `https://mx.chagai.website/_matrix/push/v1/notify` (his own Sygnal; matrix.org's Sygnal only knows Element's own Firebase project). Until chagai.46 it was `…/sygnal/_matrix/push/v1/notify`, which **Synapse refuses** ("'url' must have a path of '/_matrix/push/v1/notify'") — no Firebase pusher was ever registered. |
 | `release.sh` | `--flavor gplay|fdroid` (default gplay when the overlay exists) and `--no-push` |
 
 Server side: Sygnal v0.17.0 runs from the playbook at path `/sygnal` on `mx.chagai.website` (no
@@ -156,7 +156,7 @@ Firebase project and every FCM registration would fail.
 **gplay** flavour (default once the overlay exists); same signing key and a higher versionCode, so
 F-Droid and the in-app updater treat it as a normal update over the old fdroid build. To check a
 phone that switched to Firebase: its pusher on the homeserver has url
-`https://mx.chagai.website/sygnal/_matrix/push/v1/notify` and an FCM token (not a URL) as pushkey,
+`https://mx.chagai.website/_matrix/push/v1/notify` (from chagai.46; see below) and an FCM token (not a URL) as pushkey,
 and `journalctl -u matrix-sygnal` shows `Handled request … 200` per message.
 
 Note (2026-11-21): `ntfy.sh` **is** reachable again from the host (IPv4 + IPv6) and from inside
@@ -361,3 +361,15 @@ such field → new `chagai-teams-call-ring` (sender `@msteams_*` + body `Incomin
 **Not done (option for later):** a server-side "ring pinger" that sends a tiny extra push (with
 "this is a call" in it) the moment a bridged call notice lands, so ordinary chats skip the fetch
 too. Only worth it if the PUSHTRACE timings show the fetch step dominating.
+
+## Firebase pusher URL fix (2026-12-18, chagai.46)
+
+Synapse only accepts an HTTP pusher whose URL **path is exactly** `/_matrix/push/v1/notify`. The
+playbook serves Sygnal under `/sygnal/` on `mx.chagai.website`, so every Firebase registration
+before chagai.46 was refused by Synapse with `M_MISSING_PARAM` and the phone had **no pusher at all**.
+Server: a hand-made Traefik file route (`/matrix/traefik/config/sygnal-push-root.yml`,
+`Host(mx.chagai.website) && PathPrefix(/_matrix/push/)`, priority 100 → `matrix-sygnal@docker`)
+exposes the same Sygnal at `https://mx.chagai.website/_matrix/push/v1/notify` (Synapse itself does
+not serve `/_matrix/push/`; it answered 404 there). The old `/sygnal/` route still works.
+App: `FirebaseConfig.PUSHER_HTTP_URL` points there. The app re-registers its pusher on start and
+every 15 min, so an updated phone gets a pusher without any action.
