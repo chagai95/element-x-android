@@ -7,8 +7,10 @@
 package io.element.android.features.call.impl
 
 import android.content.Context
+import io.element.android.features.call.impl.notifications.CallNotificationData
 import io.element.android.features.transcribetranslate.api.calllink.CallLinkRepository
 import io.element.android.features.transcribetranslate.api.calllink.CallLinkRules
+import io.element.android.features.transcribetranslate.api.calllink.LinkCall
 import timber.log.Timber
 
 /**
@@ -43,6 +45,28 @@ object CallLinkAnswer {
     }
 
     /** Whether Answer needs the fork's path at all (else the stock answer intent is kept untouched). */
+    /**
+     * chagai.48: the data behind a tapped Answer, completed from the call that is ringing right now
+     * ([ringing], same chat and invite). Before chagai.48 the notification's copy lost the classic call's
+     * id, so Answer never told the caller — this keeps that from coming back.
+     */
+    fun mergeLegacy(tapped: CallNotificationData, ringing: CallNotificationData?): CallNotificationData {
+        if (ringing == null || ringing.roomId != tapped.roomId || ringing.eventId != tapped.eventId) return tapped
+        return tapped.copy(
+            isLegacy = tapped.isLegacy || ringing.isLegacy,
+            legacyCallId = tapped.legacyCallId ?: ringing.legacyCallId,
+            legacyPartyId = tapped.legacyPartyId ?: ringing.legacyPartyId,
+            callLink = tapped.callLink ?: ringing.callLink,
+        )
+    }
+
+    /** chagai.48: completes [data] with an invite re-read at answer time; the caller's link wins (both meet there). */
+    fun withInvite(data: CallNotificationData, callId: String?, inviteLink: String?): CallNotificationData = data.copy(
+        legacyCallId = data.legacyCallId ?: callId,
+        legacyPartyId = data.legacyPartyId ?: callId?.let { LinkCall.newPartyId() },
+        callLink = inviteLink ?: data.callLink,
+    )
+
     fun needsForkAnswer(callLink: String?, isLegacy: Boolean): Boolean = callLink != null || isLegacy
 
     /** The line under the caller's name in the ringing notification. */

@@ -156,4 +156,51 @@ class OutgoingLinkCallTest {
         runCurrent()
         assertThat(server.sent.count { it.first == "m.call.invite" }).isEqualTo(1)
     }
+
+    @Test
+    fun `answered while the screen is not in front - the tap-to-join notification is asked for, else not (chagai_48)`() = runTest {
+        val shown = mutableListOf<Pair<String, String>>()
+        val c = call()
+        c.onAnsweredWithoutScreen = { r, l -> shown += r to l }
+        c.screenVisible = false
+        c.start(room, video = false)
+        runCurrent()
+        server.replies = reply("m.call.answer", other, callId())
+        advanceTimeBy(LinkCall.POLL_MS + 1)
+        assertThat(c.state.value).isEqualTo(State.Answered(room, link))
+        assertThat(shown).containsExactly(room to link)
+
+        c.reset()
+        server.sent.clear()
+        server.replies = """{"chunk":[]}"""
+        c.screenVisible = true
+        c.start(room, video = false)
+        runCurrent()
+        server.replies = reply("m.call.answer", other, callId())
+        advanceTimeBy(LinkCall.POLL_MS + 1)
+        assertThat(c.state.value).isEqualTo(State.Answered(room, link))
+        assertThat(shown).hasSize(1)
+    }
+
+    @Test
+    fun `a reply that fails at first is retried with the same transaction id (chagai_48)`() = runTest {
+        val paths = mutableListOf<String>()
+        var failures = 2
+        LinkCall.httpOverride = object : CallLinkRepository.Http {
+            override suspend fun get(path: String): String? = null
+            override suspend fun put(path: String, body: String) {
+                paths += path
+                if (failures-- > 0) throw CallLinkRepository.HttpError(0, null, "no network")
+            }
+        }
+        val ok = LinkCall.send(room, LinkCall.TYPE_ANSWER, LinkCall.answerJson("c1", "p1"), attempts = LinkCall.REPLY_ATTEMPTS)
+        assertThat(ok).isTrue()
+        assertThat(paths).hasSize(3)
+        assertThat(paths.toSet()).hasSize(1)
+        // Never reachable: gives up after the attempts, no exception.
+        failures = 100
+        paths.clear()
+        assertThat(LinkCall.send(room, LinkCall.TYPE_ANSWER, "{}", attempts = 3)).isFalse()
+        assertThat(paths).hasSize(3)
+    }
 }

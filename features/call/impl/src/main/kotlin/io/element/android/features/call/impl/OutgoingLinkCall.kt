@@ -74,6 +74,16 @@ class OutgoingLinkCall(
     private var callId: String? = null
     private var partyId: String? = null
 
+    /**
+     * chagai.48: is the call screen in front of him right now? When the answer comes in and it is not
+     * (he switched apps, the screen went off, he closed it), Android may block opening the link from the
+     * background — then [onAnsweredWithoutScreen] shows a "They answered — tap to join" notification.
+     */
+    @Volatile var screenVisible: Boolean = false
+
+    /** chagai.48: set by the call screen (application context only); see [screenVisible]. */
+    @Volatile var onAnsweredWithoutScreen: ((roomId: String, link: String) -> Unit)? = null
+
     val isRinging: Boolean get() = _state.value.let { it is State.Starting || it is State.Ringing }
 
     /** Starts calling [roomId]; ignored when a call is already ringing. */
@@ -107,6 +117,10 @@ class OutgoingLinkCall(
                 is LinkCall.Outcome.Answered -> {
                     Timber.tag(TAG).i("LINKCALL step=answered → open link")
                     _state.value = State.Answered(roomId, link)
+                    if (!screenVisible) {
+                        Timber.tag(TAG).i("LINKCALL step=answered-in-background → notification")
+                        runCatching { onAnsweredWithoutScreen?.invoke(roomId, link) }
+                    }
                     // Tell the callee's other devices which one won (classic-call etiquette; harmless otherwise).
                     outcome.partyId?.let { LinkCall.send(roomId, LinkCall.TYPE_SELECT_ANSWER, LinkCall.selectAnswerJson(id, party, it)) }
                     return

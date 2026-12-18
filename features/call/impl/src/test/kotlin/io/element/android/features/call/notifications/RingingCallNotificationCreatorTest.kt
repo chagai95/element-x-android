@@ -8,11 +8,15 @@
 
 package io.element.android.features.call.notifications
 
+import androidx.core.content.IntentCompat
 import androidx.core.graphics.drawable.IconCompat
 import androidx.test.platform.app.InstrumentationRegistry
 import coil3.ImageLoader
 import com.google.common.truth.Truth.assertThat
+import io.element.android.features.call.impl.notifications.CallNotificationData
 import io.element.android.features.call.impl.notifications.RingingCallNotificationCreator
+import io.element.android.features.call.impl.ui.CallLinkAnswerActivity
+import io.element.android.features.call.impl.ui.IncomingCallActivity
 import io.element.android.libraries.designsystem.components.avatar.AvatarData
 import io.element.android.libraries.matrix.test.AN_EVENT_ID
 import io.element.android.libraries.matrix.test.A_ROOM_ID
@@ -26,6 +30,7 @@ import io.element.android.tests.testutils.lambda.lambdaRecorder
 import io.element.android.tests.testutils.robolectric.RobolectricTest
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import org.robolectric.Shadows
 
 class RingingCallNotificationCreatorTest : RobolectricTest() {
     @Test
@@ -87,6 +92,47 @@ class RingingCallNotificationCreatorTest : RobolectricTest() {
 
         val acceptAction = notification?.actions?.get(1)
         assertThat(acceptAction?.title?.toString()).isEqualTo("Answer")
+    }
+
+    @Test
+    fun `createNotification - a classic call-link call keeps its call id on Answer, so the caller is told (chagai_48)`() = runTest {
+        val notificationCreator = createRingingCallNotificationCreator(
+            matrixClientProvider = FakeMatrixClientProvider(getClient = { Result.success(FakeMatrixClient()) }),
+        )
+        val notification = notificationCreator.createNotification(
+            sessionId = A_SESSION_ID,
+            roomId = A_ROOM_ID,
+            eventId = AN_EVENT_ID,
+            senderId = A_USER_ID_2,
+            roomName = "Room",
+            senderDisplayName = "Johnnie Murphy",
+            roomAvatarUrl = null,
+            notificationChannelId = "channelId",
+            timestamp = 0L,
+            expirationTimestamp = 20L,
+            textContent = "textContent",
+            audioOnly = true,
+            callLink = "https://meet.chagai.website/molly",
+            isLegacy = true,
+            legacyCallId = "mclinkCALLID",
+            legacyPartyId = "PARTY",
+        )
+        // Every way in — the Answer button, tapping the notification, the full-screen ring screen — must carry the call id.
+        val intents = listOfNotNull(notification?.actions?.get(1)?.actionIntent, notification?.contentIntent, notification?.fullScreenIntent)
+        assertThat(intents).hasSize(3)
+        intents.forEach { pi ->
+            val data = IntentCompat.getParcelableExtra(
+                Shadows.shadowOf(pi).savedIntent,
+                CallLinkAnswerActivity.EXTRA_NOTIFICATION_DATA,
+                CallNotificationData::class.java,
+            ) ?: IntentCompat.getParcelableExtra(
+                Shadows.shadowOf(pi).savedIntent,
+                IncomingCallActivity.EXTRA_NOTIFICATION_DATA,
+                CallNotificationData::class.java,
+            )
+            assertThat(data?.legacyCallId).isEqualTo("mclinkCALLID")
+            assertThat(data?.legacyPartyId).isEqualTo("PARTY")
+        }
     }
 
     private suspend fun RingingCallNotificationCreator.createTestNotification(audioOnly: Boolean = false) = createNotification(
