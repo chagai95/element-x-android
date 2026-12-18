@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.45 — 2026-12-18
+
+- Boggle in the chat: the Boggle app's games show as plain text (board, countdown, words, results) with a Ready button; play with /boggle [minutes], /bogglestart, /ready, /words w1 w2 …
+
 ## 26.09.4-chagai.44 — 2026-12-17
 
 - Per-chat Call link (chat settings → Calls): when a call rings in that chat, Answer opens the link (Jitsi, Google Meet, any web link) instead of the built-in call; Join call link button in the chat. Classic calls from Element Web and older apps now ring with the full call screen.
