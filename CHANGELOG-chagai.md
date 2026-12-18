@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.46 — 2026-12-18
+
+- Google (Firebase) notifications fixed: the app now registers with the server (it was silently refused before, so phones on the Firebase option got no notifications)
+
 ## 26.09.4-chagai.45 — 2026-12-18
 
 - Boggle in the chat: the Boggle app's games show as plain text (board, countdown, words, results) with a Ready button; play with /boggle [minutes], /bogglestart, /ready, /words w1 w2 …
