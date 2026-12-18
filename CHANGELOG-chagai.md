@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.48 — 2026-12-18
+
+- Call link calls: when the other phone answers, your phone now stops ringing and opens the same link (before, the answer never reached you). If your call screen isn't in front, a 'They answered — tap to join' notification appears.
+
 ## 26.09.4-chagai.47 — 2026-12-18
 
 - Call link reworked: in a chat with a call link, the normal call button rings the other phone; when they answer, both phones open the link (Jitsi/Meet). Declined or no answer: nothing opens. The separate 'Join call link' button is gone.
