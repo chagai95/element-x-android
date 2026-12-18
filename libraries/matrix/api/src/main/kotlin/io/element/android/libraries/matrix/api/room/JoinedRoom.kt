@@ -318,6 +318,14 @@ interface JoinedRoom : BaseRoom {
     suspend fun sendLiveLocation(geoUri: String): Result<Unit>
 
     /**
+     * Fork (Matrix Chat, Boggle in the chat): send a custom message-like event as it is.
+     * @param eventType e.g. "website.chagai.boggle.ready".
+     * @param contentJson the event content as a JSON object.
+     */
+    suspend fun sendRawEvent(eventType: String, contentJson: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("sendRawEvent"))
+
+    /**
      * Sets the display name of the current user within this room.
      * This is different from the global setDisplayName which updates
      * the user's display name across all of their rooms.

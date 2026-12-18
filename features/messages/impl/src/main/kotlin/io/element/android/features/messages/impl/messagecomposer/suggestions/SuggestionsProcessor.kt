@@ -9,6 +9,7 @@
 package io.element.android.features.messages.impl.messagecomposer.suggestions
 
 import dev.zacsweers.metro.Inject
+import io.element.android.features.messages.impl.timeline.chagai.boggle.BoggleCommands
 import io.element.android.libraries.core.data.filterUpTo
 import io.element.android.libraries.matrix.api.core.UserId
 import io.element.android.libraries.matrix.api.room.RoomMember
@@ -77,7 +78,9 @@ class SuggestionsProcessor(
             SuggestionType.Command -> {
                 // Command suggestions are valid only if this is the beginning of the message
                 if (suggestion.start == 0) {
-                    slashCommandService.getSuggestions(suggestion.text, isInThread).map {
+                    // Fork (Boggle in the chat): the Boggle commands are offered even when Element's slash commands are off
+                    val boggle = if (isInThread) emptyList() else BoggleCommands.suggestions(suggestion.text)
+                    (slashCommandService.getSuggestions(suggestion.text, isInThread) + boggle).map {
                         ResolvedSuggestion.Command(it)
                     }
                 } else {

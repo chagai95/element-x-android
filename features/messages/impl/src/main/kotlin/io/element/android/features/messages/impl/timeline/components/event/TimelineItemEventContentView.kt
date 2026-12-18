@@ -28,6 +28,7 @@ import io.element.android.features.messages.impl.timeline.di.LocalTimelineItemPr
 import io.element.android.features.messages.impl.timeline.di.rememberPresenter
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemAttachmentsContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemAudioContent
+import io.element.android.features.messages.impl.timeline.model.event.TimelineItemBoggleContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemEncryptedContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemEventContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemFileContent
@@ -147,6 +148,12 @@ fun TimelineItemEventContentView(
                 )
                 is TimelineItemUnknownContent -> TimelineItemUnknownView(
                     content = content,
+                    onContentLayoutChange = calculatedOnContentLayoutChange,
+                )
+                // Fork (Boggle in the chat)
+                is TimelineItemBoggleContent -> TimelineItemBoggleView(
+                    content = content,
+                    onReadyClick = { gameId -> eventSink(TimelineEvent.BoggleReady(gameId)) },
                     onContentLayoutChange = calculatedOnContentLayoutChange,
                 )
                 is TimelineItemLocationContent -> {

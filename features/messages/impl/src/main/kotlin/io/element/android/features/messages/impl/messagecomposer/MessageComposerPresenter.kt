@@ -40,6 +40,7 @@ import io.element.android.features.messages.impl.draft.ComposerDraftService
 import io.element.android.features.messages.impl.messagecomposer.suggestions.RoomAliasSuggestionsDataSource
 import io.element.android.features.messages.impl.messagecomposer.suggestions.SuggestionsProcessor
 import io.element.android.features.messages.impl.timeline.TimelineController
+import io.element.android.features.messages.impl.timeline.chagai.boggle.BoggleCommands
 import io.element.android.features.messages.impl.utils.TextPillificationHelper
 import io.element.android.libraries.architecture.AsyncAction
 import io.element.android.libraries.architecture.Presenter
@@ -497,6 +498,21 @@ class MessageComposerPresenter(
     ) = launch {
         val message = currentComposerMessage(markdownTextEditorState, richTextEditorState, withMentions = true)
         val capturedMode = messageComposerContext.composerMode
+
+        // Fork (Boggle in the chat): /boggle, /bogglestart, /ready, /words
+        if (capturedMode is MessageComposerMode.Normal && !isInThread) {
+            BoggleCommands.parse(message.markdown)?.let { boggleCommand ->
+                BoggleCommands.execute(boggleCommand, room)
+                    .onFailure { cause ->
+                        Timber.w(cause, "Boggle command failed")
+                        slashCommandAction.value = AsyncAction.Failure(cause)
+                    }
+                    .onSuccess {
+                        resetComposer(markdownTextEditorState, richTextEditorState, fromEdit = false)
+                    }
+                return@launch
+            }
+        }
 
         val slashCommand = if (capturedMode is MessageComposerMode.Normal) {
             slashCommandService.parse(

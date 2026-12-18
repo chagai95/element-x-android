@@ -10,6 +10,7 @@ package io.element.android.features.messages.impl.utils.messagesummary
 
 import android.content.Context
 import dev.zacsweers.metro.ContributesBinding
+import io.element.android.features.messages.impl.timeline.model.event.TimelineItemBoggleContent
 import io.element.android.features.messages.impl.timeline.model.event.RtcNotificationState
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemAttachmentsContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemAudioContent
@@ -53,6 +54,7 @@ class DefaultMessageSummaryFormatter(
             is TimelineItemPollContent -> content.question
             is TimelineItemVoiceContent -> context.getString(CommonStrings.common_voice_message)
             is TimelineItemUnknownContent -> context.getString(CommonStrings.common_unsupported_event)
+            is TimelineItemBoggleContent -> "🎲 Boggle"
             is TimelineItemImageContent -> context.getString(CommonStrings.common_image)
             is TimelineItemStickerContent -> context.getString(CommonStrings.common_sticker)
             is TimelineItemVideoContent -> context.getString(CommonStrings.common_video)

@@ -29,6 +29,9 @@ import io.element.android.features.messages.impl.UserEventPermissions
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.ResolveVerifiedUserSendFailureEvent
 import io.element.android.features.messages.impl.crypto.sendfailure.resolve.ResolveVerifiedUserSendFailureState
 import io.element.android.features.messages.impl.timeline.chagai.RoomEventsFilter
+import io.element.android.features.messages.impl.timeline.chagai.boggle.BoggleProtocol
+import io.element.android.features.messages.impl.timeline.chagai.boggle.BoggleRepository
+import io.element.android.features.messages.impl.timeline.chagai.boggle.BoggleTimeline
 import io.element.android.features.messages.impl.timeline.components.MessageShieldData
 import io.element.android.features.messages.impl.timeline.factories.TimelineItemsFactory
 import io.element.android.features.messages.impl.timeline.factories.TimelineItemsFactoryConfig
@@ -125,6 +128,7 @@ class TimelinePresenter(
     )
     private var timelineItems by mutableStateOf<ImmutableList<TimelineItem>>(persistentListOf())
     private val roomEventsFilter = RoomEventsFilter()
+    private val boggleTimeline = BoggleTimeline()
 
     private val focusRequestState: MutableState<FocusRequestState> = mutableStateOf(FocusRequestState.None)
 
@@ -232,6 +236,12 @@ class TimelinePresenter(
                 is TimelineEvent.StopLiveLocationShare -> sessionCoroutineScope.launch {
                     liveLocationShareManager.stopShare(room.roomId)
                 }
+                // Fork (Boggle in the chat): Ready on a waiting Boggle game
+                is TimelineEvent.BoggleReady -> sessionCoroutineScope.launch {
+                    room.sendRawEvent(BoggleProtocol.EV_READY, BoggleProtocol.readyContent(event.gameId).toString())
+                        .onFailure { Timber.tag(tag).e(it, "Failed to send Boggle ready") }
+                    BoggleRepository.refreshSoon(room.roomId.value)
+                }
                 is TimelineEvent.FocusOnEvent -> sessionCoroutineScope.launch {
                     focusRequestState.value = FocusRequestState.Requested(event.eventId, event.debounce)
                     delay(event.debounce)
@@ -326,13 +336,29 @@ class TimelinePresenter(
             RoomEventsRepository.keepFresh(room.roomId.value)
         }
 
+        // Fork (Boggle in the chat): the SDK timeline has no custom events; read the Boggle ones while the chat is open.
+        LaunchedEffect(room.roomId) {
+            BoggleRepository.keepFresh(room.roomId.value)
+        }
+
         LaunchedEffect(Unit) {
             // Fork (hide room events): room changes and bridge system notices are hidden unless the
             // chat's switch is on; applied live when the switch changes (also from Cinny).
             combine(
                 timelineItemsFactory.timelineItems,
                 RoomEventsRepository.showEvents(room.roomId.value),
-            ) { items, showEvents -> roomEventsFilter.apply(items, showEvents) }
+                BoggleRepository.events(room.roomId.value),
+            ) { items, showEvents, boggleEvents ->
+                // Fork (Boggle in the chat): the chat's Boggle events become Boggle rows
+                boggleTimeline.apply(
+                    items = roomEventsFilter.apply(items, showEvents),
+                    roomId = room.roomId.value,
+                    me = room.sessionId.value,
+                    serverEvents = boggleEvents,
+                    memberNames = room.membersStateFlow.value.roomMembers().orEmpty()
+                        .mapNotNull { m -> m.displayName?.let { m.userId.value to it } }.toMap(),
+                )
+            }
                 .flowOn(dispatchers.computation)
                 .onEach { newTimelineItems ->
                     timelineItemIndexer.process(newTimelineItems)

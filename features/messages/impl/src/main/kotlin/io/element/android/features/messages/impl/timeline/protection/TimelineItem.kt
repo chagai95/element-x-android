@@ -9,6 +9,7 @@
 package io.element.android.features.messages.impl.timeline.protection
 
 import io.element.android.features.messages.impl.timeline.model.TimelineItem
+import io.element.android.features.messages.impl.timeline.model.event.TimelineItemBoggleContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemAttachmentsContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemAudioContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemEmoteContent
@@ -61,6 +62,7 @@ fun TimelineItem.mustBeProtected(): Boolean {
                     is TimelineItemNoticeContent,
                     is TimelineItemTextContent,
                     TimelineItemUnknownContent,
+                    is TimelineItemBoggleContent,
                     is TimelineItemVoiceContent -> false
                 }
             }

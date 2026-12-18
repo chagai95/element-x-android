@@ -9,6 +9,7 @@
 package io.element.android.features.messages.impl.timeline.groups
 
 import io.element.android.features.messages.impl.timeline.model.TimelineItem
+import io.element.android.features.messages.impl.timeline.model.event.TimelineItemBoggleContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemAttachmentsContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemAudioContent
 import io.element.android.features.messages.impl.timeline.model.event.TimelineItemEncryptedContent
@@ -73,6 +74,7 @@ internal fun TimelineItem.Event.canBeGrouped(): Boolean {
         is TimelineItemVoiceContent,
         TimelineItemRedactedContent,
         TimelineItemUnknownContent,
+        is TimelineItemBoggleContent,
         is TimelineItemLegacyCallInviteContent,
         is TimelineItemRtcNotificationContent -> false
         is TimelineItemProfileChangeContent,

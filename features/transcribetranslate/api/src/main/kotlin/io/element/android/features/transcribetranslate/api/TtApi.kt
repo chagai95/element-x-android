@@ -75,6 +75,19 @@ class TtApi(
     }
 
     /**
+     * Fork (Boggle in the chat): a chat's newest events of the given types (wildcards like
+     * "website.chagai.boggle.*" allowed), newest first, as the raw `/messages` answer. The SDK's
+     * timeline leaves custom event types out, so the Boggle rows are read from the homeserver.
+     */
+    suspend fun roomEventsOfTypes(roomId: String, types: List<String>, limit: Int, homeserverBase: String = TtHook.HOMESERVER_API): String {
+        val typesJson = types.joinToString(",", "[", "]") { "\"" + it + "\"" }
+        val filter = URLEncoder.encode("{\"types\":$typesJson}", "UTF-8")
+        val url = "$homeserverBase/_matrix/client/v3/rooms/" + URLEncoder.encode(roomId, "UTF-8").replace("+", "%20") +
+            "/messages?dir=b&limit=$limit&filter=$filter"
+        return request("GET", url, null, timeoutMs = 20_000)
+    }
+
+    /**
      * chagai.36: one chat's own account data on his homeserver (`GET /user/{id}/rooms/{room}/account_data/{type}`)
      * — the SDK only hands out the global kind. Null when the chat has none of this type.
      */
