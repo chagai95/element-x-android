@@ -33,6 +33,8 @@ fun aCallNotificationData(
     expirationTimestamp: Long = 30_000L,
     textContent: String? = null,
     audioOnly: Boolean = false,
+    callLink: String? = null,
+    isLegacy: Boolean = false,
 ): CallNotificationData = CallNotificationData(
     sessionId = sessionId,
     roomId = roomId,
@@ -45,5 +47,7 @@ fun aCallNotificationData(
     timestamp = timestamp,
     expirationTimestamp = expirationTimestamp,
     textContent = textContent,
-    audioOnly = audioOnly
+    audioOnly = audioOnly,
+    callLink = callLink,
+    isLegacy = isLegacy,
 )

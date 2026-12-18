@@ -87,7 +87,9 @@ internal fun IncomingCallScreen(
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = stringResource(R.string.screen_incoming_call_subtitle_android),
+                // Fork (room call link): say what Accept will do (opens the chat's call link / a classic call).
+                text = notificationData.textContent?.takeIf { notificationData.callLink != null || notificationData.isLegacy }
+                    ?: stringResource(R.string.screen_incoming_call_subtitle_android),
                 style = ElementTheme.typography.fontBodyLgRegular,
                 color = ElementTheme.colors.textSecondary,
                 textAlign = TextAlign.Center,

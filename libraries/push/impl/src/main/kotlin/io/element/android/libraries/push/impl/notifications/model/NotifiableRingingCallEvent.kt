@@ -33,4 +33,6 @@ data class NotifiableRingingCallEvent(
     val callIntent: CallIntent,
     val timestamp: Long,
     val expirationTimestamp: Long,
+    // Fork (room call link): a classic m.call.invite (Element Web / older clients), not an Element Call ring.
+    val isLegacyCall: Boolean = false,
 ) : NotifiableEvent
