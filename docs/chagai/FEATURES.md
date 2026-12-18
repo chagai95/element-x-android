@@ -250,3 +250,22 @@ Details: `CBMOD.md`.
 - Same spec in the web app (Cinny) and FluffyChat. Log lines: `RENAMETRACE step=asked|raised|bridge-timeout|done`.
 - Code: `features/messages/impl/…/rename/` (`BridgeRenameRules`, `RoomRenamer`, `RoomRenameDialog`),
   pencil in `topbars/MessagesViewTopBar.kt`. Tests: `BridgeRenameRulesTest` (7), `MessagesViewTopBarRenameTest` (2).
+
+## Boggle in the chat (chagai.45)
+
+The Boggle app's Matrix games (`website.chagai.boggle.new/.ready/.start/.words/.result/.end/.again`)
+show in the chat as plain-text rows, and can be played with composer commands. Same event types and
+fields as the app (`BoggleProto.java`), so games started in either app are seen and joinable in the other.
+
+- Rows: "🎲 X started Boggle (1 min)" with ready list + **Ready** button; the 4x4 board (letters travel
+  in `.start`, shown from `start_ts`, Qu as "Qu") with a live countdown; "📝 X's words: N" (words
+  shown after the round); "🏆 Boggle results" with scores, winner and counted words.
+- Commands: `/boggle [minutes|30s]` (new + own ready), `/bogglestart` (host only; random board from the
+  app's DICE_NEW, start in 10 s, grace 40 s like FairStart), `/ready`, `/words w1 w2 …` (first list
+  counts). Suggestions appear after typing `/b`, `/r`, `/w`. Errors show the usual composer dialog.
+- No word checking or scoring here: when the Boggle app hosts it sends `.result`; a Matrix-Chat-hosted
+  game has no result. Lobby times out after 5 min (app's LOBBY_TTL).
+- **Why the rows come from the server:** the Rust SDK timeline drops custom event types entirely, so
+  `BoggleRepository` reads `/messages?filter={"types":["website.chagai.boggle.*"]}` (every 2.5 s while
+  a game is live in the open chat, else 30 s; at once after sending) and `BoggleTimeline` inserts them
+  by time. Only on chagai.website accounts (TtHook rule). Code: `features/messages/impl/.../timeline/chagai/boggle/`.
