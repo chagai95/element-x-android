@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.47 — 2026-12-18
+
+- Call link reworked: in a chat with a call link, the normal call button rings the other phone; when they answer, both phones open the link (Jitsi/Meet). Declined or no answer: nothing opens. The separate 'Join call link' button is gone.
+
 ## 26.09.4-chagai.46 — 2026-12-18
 
 - Google (Firebase) notifications fixed: the app now registers with the server (it was silently refused before, so phones on the Firebase option got no notifications)
