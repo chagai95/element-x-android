@@ -125,8 +125,9 @@ class IncomingCallActivity : AppCompatActivity() {
     private fun onAnswer(notificationData: CallNotificationData) {
         // Fork (room call link): the chat's call link / a classic call → not Element Call.
         if (CallLinkAnswer.needsForkAnswer(notificationData.callLink ?: CallLinkAnswer.cachedLink(this, notificationData.roomId.value), notificationData.isLegacy)) {
-            CallLinkAnswerActivity.answer(this, notificationData, activeCallManager, elementCallEntryPoint, deepLinkCreator, appCoroutineScope)
-            finish()
+            CallLinkAnswerActivity.answer(this, notificationData, activeCallManager, elementCallEntryPoint, deepLinkCreator, appCoroutineScope) {
+                if (!isFinishing) finish()
+            }
             return
         }
         elementCallEntryPoint.startCall(

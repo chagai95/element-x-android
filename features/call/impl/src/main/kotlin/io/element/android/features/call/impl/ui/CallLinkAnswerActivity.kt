@@ -20,6 +20,7 @@ import io.element.android.features.call.impl.CallLinkAnswer
 import io.element.android.features.call.impl.di.CallBindings
 import io.element.android.features.call.impl.notifications.CallNotificationData
 import io.element.android.features.call.impl.utils.ActiveCallManager
+import io.element.android.features.call.impl.utils.CallState
 import io.element.android.features.transcribetranslate.api.calllink.CallLinkRepository
 import io.element.android.features.transcribetranslate.api.calllink.LinkCall
 import io.element.android.features.transcribetranslate.api.ui.openCallLink
@@ -27,7 +28,9 @@ import io.element.android.libraries.architecture.bindings
 import io.element.android.libraries.deeplink.api.DeepLinkCreator
 import io.element.android.libraries.di.annotations.AppCoroutineScope
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 
 /**
@@ -44,7 +47,16 @@ class CallLinkAnswerActivity : Activity() {
                 .putExtra(EXTRA_NOTIFICATION_DATA, data)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
 
-        /** Does the answer, from any activity (also used by [IncomingCallActivity]). */
+        /**
+         * Does the answer, from any activity (also used by [IncomingCallActivity]); calls [onDone] when the
+         * activity may finish (at once, or after a short re-read of the invite).
+         *
+         * chagai.48: the caller only learns of the answer through `m.call.answer`, which needs the classic
+         * call's `call_id`. It is taken from (1) the tapped notification / screen, (2) the call that is
+         * ringing right now (the authoritative copy), (3) the invite itself, re-read from the server for a
+         * few seconds — when the ring-time read failed (phone just woken, no network yet). Never skipped
+         * silently: a missing call id is logged.
+         */
         fun answer(
             activity: Activity,
             data: CallNotificationData,
@@ -52,28 +64,72 @@ class CallLinkAnswerActivity : Activity() {
             elementCallEntryPoint: ElementCallEntryPoint,
             deepLinkCreator: DeepLinkCreator,
             appCoroutineScope: CoroutineScope,
+            onDone: () -> Unit = {},
         ) {
+            val merged = CallLinkAnswer.mergeLegacy(data, (activeCallManager.activeCall.value?.callState as? CallState.Ringing)?.notificationData)
+            if (merged.isLegacy && (merged.legacyCallId == null || merged.callLink == null)) {
+                Timber.tag("CallLink").i(
+                    "CALLLINK step=answer-reread-invite haveCallId=%s haveLink=%s",
+                    merged.legacyCallId != null,
+                    merged.callLink != null,
+                )
+                appCoroutineScope.launch {
+                    val invite = LinkCall.fetchInviteRetrying(merged.roomId.value, merged.eventId.value)
+                    val full = CallLinkAnswer.withInvite(merged, invite?.callId, invite?.link)
+                    withContext(Dispatchers.Main) {
+                        doAnswer(activity, full, activeCallManager, elementCallEntryPoint, deepLinkCreator, appCoroutineScope)
+                        onDone()
+                    }
+                }
+                return
+            }
+            doAnswer(activity, merged, activeCallManager, elementCallEntryPoint, deepLinkCreator, appCoroutineScope)
+            onDone()
+        }
+
+        private fun doAnswer(
+            activity: Activity,
+            data: CallNotificationData,
+            activeCallManager: ActiveCallManager,
+            elementCallEntryPoint: ElementCallEntryPoint,
+            deepLinkCreator: DeepLinkCreator,
+            appCoroutineScope: CoroutineScope,
+        ) {
+            val context: Context = if (activity.isDestroyed) activity.applicationContext else activity
             val callData = CallData(sessionId = data.sessionId, roomId = data.roomId, isAudioCall = data.audioOnly)
-            val action = CallLinkAnswer.decide(data.callLink, CallLinkAnswer.cachedLink(activity, data.roomId.value), data.isLegacy)
-            Timber.tag("CallLink").i("CALLLINK step=answer action=%s legacy=%s", action.javaClass.simpleName, data.isLegacy)
+            val action = CallLinkAnswer.decide(data.callLink, CallLinkAnswer.cachedLink(context, data.roomId.value), data.isLegacy)
+            Timber.tag("CallLink").i(
+                "CALLLINK step=answer action=%s legacy=%s haveCallId=%s",
+                action.javaClass.simpleName,
+                data.isLegacy,
+                data.legacyCallId != null,
+            )
+            // Fork (call link, chagai.47/48): tell the caller we answered — their phone then stops ringing and
+            // opens the same link. Sent FIRST (before Jitsi takes the screen), retried with the same txn id.
+            val callId = data.legacyCallId
+            if (data.isLegacy && callId != null && action is CallLinkAnswer.Action.OpenLink) {
+                appCoroutineScope.launch {
+                    LinkCall.send(
+                        data.roomId.value,
+                        LinkCall.TYPE_ANSWER,
+                        LinkCall.answerJson(callId, data.legacyPartyId ?: LinkCall.newPartyId()),
+                        attempts = LinkCall.REPLY_ATTEMPTS,
+                    )
+                }
+            } else if (data.isLegacy) {
+                Timber.tag("CallLink").w("CALLLINK step=answer-not-sent reason=%s", if (callId == null) "no-call-id" else "no-link")
+            }
             when (action) {
                 is CallLinkAnswer.Action.OpenLink -> {
                     appCoroutineScope.launch { activeCallManager.stopRingingAnsweredOutside(callData) }
-                    // Fork (call link, chagai.47): tell the caller we answered — their phone then opens the same link.
-                    val callId = data.legacyCallId
-                    if (data.isLegacy && callId != null) {
-                        appCoroutineScope.launch {
-                            LinkCall.send(data.roomId.value, LinkCall.TYPE_ANSWER, LinkCall.answerJson(callId, data.legacyPartyId ?: LinkCall.newPartyId()))
-                        }
-                    }
-                    if (!openCallLink(activity, action.url)) openRoom(activity, data, deepLinkCreator)
+                    if (!openCallLink(context, action.url)) openRoom(context, data, deepLinkCreator)
                 }
                 CallLinkAnswer.Action.OpenRoomAndAsk -> {
                     appCoroutineScope.launch { activeCallManager.stopRingingAnsweredOutside(callData) }
                     CallLinkRepository.requestAskToSet(data.roomId.value)
-                    openRoom(activity, data, deepLinkCreator)
+                    openRoom(context, data, deepLinkCreator)
                     Toast.makeText(
-                        activity,
+                        context,
                         "Classic call: Matrix Chat can't answer it. Set a call link for this chat and Answer opens it next time.",
                         Toast.LENGTH_LONG,
                     ).show()
@@ -107,8 +163,14 @@ class CallLinkAnswerActivity : Activity() {
         val data = intent?.let { IntentCompat.getParcelableExtra(it, EXTRA_NOTIFICATION_DATA, CallNotificationData::class.java) }
         if (data != null) {
             bindings<CallBindings>().inject(this)
-            answer(this, data, activeCallManager, elementCallEntryPoint, deepLinkCreator, appCoroutineScope)
+            answer(this, data, activeCallManager, elementCallEntryPoint, deepLinkCreator, appCoroutineScope) { finishQuietly() }
+        } else {
+            finishQuietly()
         }
+    }
+
+    private fun finishQuietly() {
+        if (isFinishing) return
         finish()
         @Suppress("DEPRECATION")
         overridePendingTransition(0, 0)

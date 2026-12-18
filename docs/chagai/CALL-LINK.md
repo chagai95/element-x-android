@@ -66,14 +66,23 @@ call button → `DefaultElementCallEntryPoint.startCall` → (chat has a cached 
 (fresh link ≤ 2.5 s → invite → poll → Answered → `openCallLink`). The chat screen keeps the chat's link fresh on the phone
 (`CallLinkTopBarButton`, now invisible), so the call button knows the chat has one.
 
+## chagai.48: "the caller keeps ringing after they answered" — fixed
+- **Cause:** the answering phone never sent `m.call.answer`: the ringing notification lost the call's `call_id` (a fix found on the
+  emulator in Round 31 was not committed, so .47 shipped without it). Server showed 0 answers for his 3 real calls; Molly's log showed
+  `step=answer action=OpenLink` with no `step=sent`.
+- **Now:** call id kept on every Answer path (regression test); recovered from the ringing call or by re-reading the invite (≤ 6 s)
+  when the ring-time read failed (phone just woken, no network); answer/reject retried 5× with one txn id; caller gets
+  **"They answered — tap to join"** when the answer comes while its call screen is not in front.
+- **Both phones need chagai.48** (the fix is on the answering side; the notification part on the calling side).
+
 ## Limits (known)
 - **The other side needs Matrix Chat chagai.47 or newer** to ring + answer into the link. Stock Element X shows the classic
   call as "Unsupported call" and does not ring → the caller gets "No answer" after 60 s. Element Web rings, but answering
   tries a real WebRTC call with the placeholder SDP and fails → the caller sees "Call ended" (no redirect).
 - The callee's phone must receive pushes (e.g. Molly's account had **no pusher** on 2026-12-17 — then it only rings while the
   app is open).
-- If the caller's screen is not in the foreground when the answer comes in (he switched apps), Android may block opening the
-  link from the background; he can tap the link himself.
+- If the caller's screen is not in the foreground when the answer comes in, Android may block opening the link from the
+  background; since chagai.48 a "They answered — tap to join" notification appears (on a locked phone it opens the link at once).
 - A classic call from Element Web (no link inside) still: Answer → the chat's own link, or the chat + "set a call link" dialog.
 - Only accounts on chagai.website.
 

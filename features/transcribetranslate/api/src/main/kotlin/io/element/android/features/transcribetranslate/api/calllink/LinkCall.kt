@@ -7,6 +7,7 @@
 package io.element.android.features.transcribetranslate.api.calllink
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -214,17 +215,35 @@ object LinkCall {
     fun messagesPath(roomId: String) = "/rooms/${enc(roomId)}/messages?dir=b&limit=40&filter=" +
         enc("""{"types":["$TYPE_ANSWER","$TYPE_REJECT","$TYPE_HANGUP"],"lazy_load_members":true}""")
 
-    /** Sends one call event; true when the server took it. Never throws (except cancellation). */
-    suspend fun send(roomId: String, type: String, content: String): Boolean = try {
-        http.put(sendPath(roomId, type), content)
-        Timber.tag(TAG).i("LINKCALL step=sent type=%s", type)
-        true
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Timber.tag(TAG).w("LINKCALL step=send-failed type=%s err=%s", type, e.javaClass.simpleName)
-        false
+    /**
+     * Sends one call event; true when the server took it. Never throws (except cancellation).
+     * With [attempts] > 1 it retries (1 s, 2 s, 4 s …) with the **same transaction id**, so the server
+     * stores it once even when an earlier try did arrive (chagai.48: a phone just woken by the ring
+     * often has no network for a second or two — the answer must still reach the caller).
+     */
+    suspend fun send(roomId: String, type: String, content: String, attempts: Int = 1): Boolean {
+        val path = sendPath(roomId, type)
+        var wait = 1_000L
+        repeat(attempts.coerceAtLeast(1)) { i ->
+            try {
+                http.put(path, content)
+                Timber.tag(TAG).i("LINKCALL step=sent type=%s try=%d", type, i + 1)
+                return true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.tag(TAG).w("LINKCALL step=send-failed type=%s try=%d err=%s", type, i + 1, e.javaClass.simpleName)
+            }
+            if (i < attempts - 1) {
+                delay(wait)
+                wait *= 2
+            }
+        }
+        return false
     }
+
+    /** How many tries an answer / reject gets (≈ 15 s in all). */
+    const val REPLY_ATTEMPTS = 5
 
     /** The invite behind a ringing classic call (≤ [timeoutMs]); null when unknown / not reachable. */
     suspend fun fetchInvite(roomId: String, eventId: String, timeoutMs: Long = 2_500): Invite? = try {
@@ -235,6 +254,25 @@ object LinkCall {
         Timber.tag(TAG).w("LINKCALL step=invite-read-failed err=%s", e.javaClass.simpleName)
         null
     }
+
+    /**
+     * Like [fetchInvite] but keeps trying for up to [totalMs] (chagai.48): used when the ring-time read
+     * failed (no network right after the phone woke up) and he taps Answer — the call id and the caller's
+     * link are needed then, or the caller never learns about the answer.
+     */
+    suspend fun fetchInviteRetrying(roomId: String, eventId: String, totalMs: Long = 6_000): Invite? =
+        withTimeoutOrNull(totalMs) {
+            var wait = 500L
+            var invite: Invite? = null
+            while (invite == null) {
+                invite = fetchInvite(roomId, eventId, timeoutMs = 3_000)
+                if (invite == null) {
+                    delay(wait)
+                    wait = (wait * 2).coerceAtMost(2_000)
+                }
+            }
+            invite
+        }
 
     /** The newest call replies in the chat (raw `/messages` page), or null when the server is not reachable. */
     suspend fun recentReplies(roomId: String): String? = try {

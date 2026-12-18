@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import dev.zacsweers.metro.Inject
 import io.element.android.compound.colors.SemanticColorsLightDark
@@ -109,6 +110,10 @@ class LinkCallActivity : AppCompatActivity() {
             return
         }
         callData = data
+        // chagai.48: answered while this screen is not in front → "They answered — tap to join" (Android blocks
+        // opening the link from the background). Application context only: outlives this screen.
+        val appContext = applicationContext
+        call.onAnsweredWithoutScreen = { roomId, link -> LinkCallAnsweredNotification.show(appContext, roomId, link) }
         if (savedInstanceState == null && !call.isRinging) call.start(data.roomId.value, video = !data.isAudioCall)
         lifecycleScope.launch {
             runCatching {
@@ -146,7 +151,11 @@ class LinkCallActivity : AppCompatActivity() {
         when (state) {
             is State.Answered -> {
                 call.reset()
+                // In front: open it now (the notification is not needed). Not in front: the notification is
+                // already up; try anyway — some phones allow it, and the link app just comes to the front.
+                val inFront = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
                 if (!openCallLink(this, state.link)) Timber.tag("LinkCall").w("LINKCALL step=caller-open-failed")
+                Timber.tag("LinkCall").i("LINKCALL step=caller-opened inFront=%s", inFront)
                 finish()
             }
             is State.NoLink -> {
@@ -166,6 +175,18 @@ class LinkCallActivity : AppCompatActivity() {
             }
             else -> Unit
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        call.screenVisible = true
+        // Back in front with the call still ringing / just answered: no need for the "tap to join" one.
+        LinkCallAnsweredNotification.cancel(this)
+    }
+
+    override fun onPause() {
+        call.screenVisible = false
+        super.onPause()
     }
 
     private fun startTone() {

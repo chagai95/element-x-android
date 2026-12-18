@@ -245,7 +245,12 @@ class DefaultActiveCallManager(
             val callId = data.legacyCallId
             if (callId != null) {
                 coroutineScope.launch {
-                    LinkCall.send(data.roomId.value, LinkCall.TYPE_REJECT, LinkCall.rejectJson(callId, data.legacyPartyId ?: LinkCall.newPartyId()))
+                    LinkCall.send(
+                        data.roomId.value,
+                        LinkCall.TYPE_REJECT,
+                        LinkCall.rejectJson(callId, data.legacyPartyId ?: LinkCall.newPartyId()),
+                        attempts = LinkCall.REPLY_ATTEMPTS,
+                    )
                 }
             }
             Timber.tag(tag).d("Declined a classic call (caller told: ${callId != null})")
@@ -317,6 +322,8 @@ class DefaultActiveCallManager(
             audioOnly = notificationData.audioOnly,
             callLink = notificationData.callLink,
             isLegacy = notificationData.isLegacy,
+            legacyCallId = notificationData.legacyCallId,
+            legacyPartyId = notificationData.legacyPartyId,
         ) ?: return
         runCatchingExceptions {
             notificationManagerCompat.notify(

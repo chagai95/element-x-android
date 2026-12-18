@@ -190,6 +190,23 @@ He did not want a separate "Join call link" button: **removed** (top bar + room 
 
 Why classic signalling and why unencrypted: see `CALL-LINK.md` § "chagai.47". Tests: `LinkCallTest` (8), `OutgoingLinkCallTest` (7).
 
+### 8g″. chagai.48 fix — the caller now learns the other side answered
+
+His real-phone test (2026-12-18, @me → Molly, both on .47): Molly answered and landed in Jitsi, his phone kept ringing.
+Server: **no `m.call.answer` was ever sent** (3 calls). Molly's log: `CALLLINK step=answer action=OpenLink` with no
+`LINKCALL step=sent` — the answer was skipped silently because the call id was missing.
+
+| What / why | Where |
+|---|---|
+| **Root cause:** `RingingCallNotificationCreator` rebuilds `CallNotificationData` field by field and dropped `legacyCallId` / `legacyPartyId`, so every Answer from the notification or the full-screen ring screen had no call id → no `m.call.answer`. (Fixed on the emulator during Round 31 but the two files were never committed, so the .47 release shipped without it.) Now passed through + a Robolectric regression test checks all three intents (Answer, tap, full-screen) carry the id. | upstream: `RingingCallNotificationCreator.kt` (+5), `ActiveCallManager.kt` (+2) |
+| **Belt and braces at Answer:** the call id is also taken from the call ringing right now (`CallLinkAnswer.mergeLegacy`), and if still missing (ring-time invite read failed — seen: `UnknownHostException` on a phone just woken) the invite is re-read for up to 6 s before answering (`fetchInviteRetrying`, `withInvite`). A missing id is logged (`CALLLINK step=answer-not-sent`), never silent. | own: `CallLinkAnswer.kt`, `CallLinkAnswerActivity.kt`; upstream `IncomingCallActivity.kt` (finish after answer) |
+| **Answer / reject retried** (5 tries, 1-2-4-8 s) with the **same transaction id** (server stores it once). | own: `LinkCall.send(attempts)` |
+| **Caller in the background:** if the answer arrives while the "Ringing…" screen is not in front, Android may block opening the link → a high-priority call notification **"They answered — tap to join"** (full-screen intent: opens the link straight away on a locked phone). | own: `ui/LinkCallAnsweredNotification.kt`, `OutgoingLinkCall.screenVisible/onAnsweredWithoutScreen`, `LinkCallActivity` |
+
+Encrypted rooms: the call events are sent unencrypted through the client API on purpose; checked on the server that an
+encrypted room accepts them and the caller's `/messages` filter sees them. Tests: `CallLinkAnswerTest` +2, `OutgoingLinkCallTest` +2,
+`RingingCallNotificationCreatorTest` +1.
+
 ## 9. Build, release, performance
 
 | What / why | Where |

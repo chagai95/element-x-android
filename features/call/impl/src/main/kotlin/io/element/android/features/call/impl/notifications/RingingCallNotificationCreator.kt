@@ -76,6 +76,9 @@ class RingingCallNotificationCreator(
         // Fork (room call link)
         callLink: String? = null,
         isLegacy: Boolean = false,
+        // Fork (call link, chagai.47): so Answer / Decline from the notification can tell the caller.
+        legacyCallId: String? = null,
+        legacyPartyId: String? = null,
     ): Notification? {
         val matrixClient = matrixClientProvider.getOrRestore(sessionId).getOrNull() ?: return null
         val imageLoader = imageLoaderHolder.get(matrixClient)
@@ -118,6 +121,8 @@ class RingingCallNotificationCreator(
             audioOnly = audioOnly,
             callLink = callLink,
             isLegacy = isLegacy,
+            legacyCallId = legacyCallId,
+            legacyPartyId = legacyPartyId,
         )
         // Fork (room call link): Answer opens the chat's call link (or the chat, for a classic call) instead of Element Call.
         val answerPendingIntent = if (CallLinkAnswer.needsForkAnswer(callLink, isLegacy)) {
