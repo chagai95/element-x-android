@@ -34,4 +34,8 @@ data class CallNotificationData(
     val callLink: String? = null,
     // Fork (room call link): a classic m.call.invite (Element Web / older clients), which Element Call cannot answer.
     val isLegacy: Boolean = false,
+    // Fork (call link, chagai.47): the classic call's call_id (read from the invite), so Answer / Decline can tell the caller.
+    val legacyCallId: String? = null,
+    // Fork (call link, chagai.47): this phone's party_id in that call.
+    val legacyPartyId: String? = null,
 ) : Parcelable

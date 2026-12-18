@@ -32,8 +32,6 @@ import io.element.android.features.transcribetranslate.api.calllink.CallLinkRule
 import io.element.android.libraries.designsystem.components.dialogs.TextFieldDialog
 import io.element.android.libraries.designsystem.components.list.ListItemContent
 import io.element.android.libraries.designsystem.components.preferences.PreferenceCategory
-import io.element.android.libraries.designsystem.theme.components.Icon
-import io.element.android.libraries.designsystem.theme.components.IconButton
 import io.element.android.libraries.designsystem.theme.components.IconSource
 import io.element.android.libraries.designsystem.theme.components.ListItem
 import io.element.android.libraries.designsystem.theme.components.Text
@@ -44,8 +42,9 @@ import kotlinx.coroutines.launch
 import timber.log.Timber
 
 /**
- * Fork (Matrix Chat, "room call link"): room details → "Calls" → **Call link** (tap to edit), and a
- * **Join call link** row when one is set. Storage and precedence: [CallLinkRules].
+ * Fork (Matrix Chat, "room call link"): room details → "Calls" → **Call link** (tap to edit). With a link set,
+ * the normal call button rings the other side and, once they answer, both phones open the link (chagai.47).
+ * Storage and precedence: [CallLinkRules].
  */
 @Composable
 fun CallLinkSection(roomId: String) {
@@ -72,14 +71,6 @@ fun CallLinkSection(roomId: String) {
             },
             onClick = { editing = true },
         )
-        if (link != null) {
-            ListItem(
-                modifier = Modifier.testTag("chagai.calllink.join"),
-                leadingContent = ListItemContent.Icon(IconSource.Vector(CompoundIcons.VideoCall())),
-                content = { Text(stringResource(R.string.chagai_call_link_join)) },
-                onClick = { openCallLink(context, link.url) },
-            )
-        }
     }
     if (editing) {
         CallLinkDialog(roomId = roomId, current = link?.url, legacyCall = false, onDone = { editing = false })
@@ -87,8 +78,8 @@ fun CallLinkSection(roomId: String) {
 }
 
 /**
- * The chat's top bar: a **Join call link** button when the chat has a link, and the "set a call
- * link" dialog when a classic call was just answered here without one ([CallLinkRepository.askToSet]).
+ * Invisible, in the chat's top bar: keeps the chat's link fresh, and opens the "set a call link" dialog when a
+ * classic call was just answered here without one ([CallLinkRepository.askToSet]).
  */
 @Composable
 fun CallLinkTopBarButton(roomId: String) {
@@ -99,14 +90,8 @@ fun CallLinkTopBarButton(roomId: String) {
     val ask by CallLinkRepository.askToSet.collectAsState()
     LaunchedEffect(roomId) { CallLinkRepository.refresh(roomId) }
     val link = links[roomId]
-    if (link != null) {
-        IconButton(
-            modifier = Modifier.testTag("chagai.calllink.topbar"),
-            onClick = { openCallLink(context, link.url) },
-        ) {
-            Icon(imageVector = CompoundIcons.Link(), contentDescription = stringResource(R.string.chagai_call_link_join))
-        }
-    }
+    // chagai.47: no "Join call link" button any more (he asked for the normal call button to do it) — this only keeps
+    // the chat's link fresh on the phone, so the call button knows the chat has one.
     if (ask == roomId) {
         CallLinkDialog(roomId = roomId, current = link?.url, legacyCall = true, onDone = { CallLinkRepository.clearAskToSet() })
     }

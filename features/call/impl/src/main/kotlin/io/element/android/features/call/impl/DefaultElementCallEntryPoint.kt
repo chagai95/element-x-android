@@ -14,6 +14,8 @@ import dev.zacsweers.metro.ContributesBinding
 import io.element.android.features.call.api.CallData
 import io.element.android.features.call.api.ElementCallEntryPoint
 import io.element.android.features.call.impl.notifications.CallNotificationData
+import io.element.android.features.call.impl.ui.LinkCallActivity
+import io.element.android.features.transcribetranslate.api.calllink.LinkCall
 import io.element.android.features.call.impl.utils.ActiveCallManager
 import io.element.android.features.call.impl.utils.IntentProvider
 import io.element.android.libraries.di.annotations.ApplicationContext
@@ -31,6 +33,12 @@ class DefaultElementCallEntryPoint(
     }
 
     override fun startCall(callData: CallData) {
+        // Fork (call link, chagai.47): in a chat with a call link the call button rings the other side with a
+        // classic call and, once they answer, both meet on the link (LinkCallActivity / OutgoingLinkCall).
+        if (LinkCall.isAvailable && CallLinkAnswer.cachedLink(context, callData.roomId.value) != null) {
+            context.startActivity(LinkCallActivity.intent(context, callData))
+            return
+        }
         context.startActivity(IntentProvider.createIntent(context, callData))
     }
 
@@ -74,8 +82,10 @@ class DefaultElementCallEntryPoint(
         textContent: String?,
         isLegacy: Boolean,
     ) {
-        // Fork (room call link): the chat's call link, fresh from the server when it answers quickly, else the last known one.
-        val callLink = CallLinkAnswer.linkFor(context, callData.roomId.value)
+        // Fork (call link, chagai.47): a classic call from another Matrix Chat carries the caller's link — both meet there.
+        val invite = if (isLegacy) LinkCall.fetchInvite(callData.roomId.value, eventId.value) else null
+        // Fork (room call link): else the chat's call link, fresh from the server when it answers quickly, else the last known one.
+        val callLink = invite?.link ?: CallLinkAnswer.linkFor(context, callData.roomId.value)
         val incomingCallNotificationData = CallNotificationData(
             sessionId = callData.sessionId,
             roomId = callData.roomId,
@@ -87,10 +97,12 @@ class DefaultElementCallEntryPoint(
             timestamp = timestamp,
             expirationTimestamp = expirationTimestamp,
             notificationChannelId = notificationChannelId,
-            textContent = CallLinkAnswer.ringText(textContent, callLink, isLegacy),
-            audioOnly = callData.isAudioCall,
+            textContent = CallLinkAnswer.ringText(textContent, callLink, isLegacy && invite?.link == null),
+            audioOnly = if (invite != null) !invite.video else callData.isAudioCall,
             callLink = callLink,
             isLegacy = isLegacy,
+            legacyCallId = invite?.callId,
+            legacyPartyId = invite?.let { LinkCall.newPartyId() },
         )
         activeCallManager.registerIncomingCall(notificationData = incomingCallNotificationData)
     }
