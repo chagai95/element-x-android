@@ -126,4 +126,29 @@ class LinkCallTest {
         assertThat(LinkCall.messagesPath("!r:chagai.website")).contains("filter=%7B%22types%22%3A%5B%22m.call.answer%22")
         assertThat(JsonObject(emptyMap()).toString()).isEqualTo("{}")
     }
+
+    @Test
+    fun `chagai 50 - the newest invite from someone else gives the link, own invites and link-less ones are skipped`() {
+        val withLink = { url: String -> """{"call_id":"c","version":"1","website.chagai.call_link":{"url":"$url"}}""" }
+        val json = page(
+            event("m.call.invite", me, withLink("https://meet.chagai.website/mine")),
+            event("m.call.invite", other, """{"call_id":"c2","version":"1"}"""),
+            event("m.call.invite", other, withLink("meet.chagai.website/molly")),
+            event("m.call.invite", other, withLink("https://meet.chagai.website/older")),
+        )
+        assertThat(LinkCall.latestLinkFromOthers(json, me)).isEqualTo("https://meet.chagai.website/molly")
+        assertThat(LinkCall.latestLinkFromOthers(page(event("m.call.invite", me, withLink("https://a.b/c"))), me)).isNull()
+        assertThat(LinkCall.latestLinkFromOthers(null, me)).isNull()
+        assertThat(LinkCall.latestLinkFromOthers("not json", me)).isNull()
+    }
+
+    @Test
+    fun `chagai 50 - the invites query asks only for other people's invites`() {
+        val path = LinkCall.invitesFromOthersPath("!r:chagai.website", me)
+        val filter = java.net.URLDecoder.decode(path.substringAfter("filter="), "UTF-8")
+        val obj = Json.parseToJsonElement(filter).jsonObject
+        assertThat(obj["types"].toString()).isEqualTo("""["m.call.invite"]""")
+        assertThat(obj["not_senders"].toString()).isEqualTo("""["$me"]""")
+        assertThat(path).startsWith("/rooms/%21r%3Achagai.website/messages?dir=b&limit=10&filter=")
+    }
 }

@@ -99,6 +99,9 @@ object CallLinkRepository {
     private val accountDataRaw = ConcurrentHashMap<String, String>()
     private val stateRaw = ConcurrentHashMap<String, String>()
 
+    /** chagai.50: roomId → the link the other person's newest call invite carried ([Source.THEIRS]). */
+    private val theirsUrl = ConcurrentHashMap<String, String>()
+
     @Volatile private var prefs: SharedPreferences? = null
 
     fun init(context: Context) {
@@ -107,6 +110,7 @@ object CallLinkRepository {
         prefs = p
         runCatching {
             val restored = p.all.mapNotNull { (roomId, v) -> decode(v as? String)?.let { roomId to it } }.toMap()
+            restored.forEach { (roomId, link) -> if (link.source == Source.THEIRS) theirsUrl.putIfAbsent(roomId, link.url) }
             if (restored.isNotEmpty()) _links.update { known -> restored + known }
         }
     }
@@ -126,7 +130,10 @@ object CallLinkRepository {
             val mine = http.get(accountDataPath(me, roomId))
             if (state != null) stateRaw[roomId] = state else stateRaw.remove(roomId)
             if (mine != null) accountDataRaw[roomId] = mine else accountDataRaw.remove(roomId)
-            val link = CallLinkRules.effective(state, mine)
+            // chagai.50: no link of our own → the one the other person's calls carry (else a call from this phone
+            // would be a plain Element Call that the other phone answers into the link — the caller never follows).
+            if (CallLinkRules.effective(state, mine) == null) readTheirs(me, roomId)
+            val link = CallLinkRules.effective(state, mine, theirsUrl[roomId])
             remember(roomId, link)
             Timber.tag(TAG).d("CALLLINK step=read set=%s source=%s", link != null, link?.source)
             link
@@ -137,6 +144,36 @@ object CallLinkRepository {
             readAt.remove(roomId)
             Timber.tag(TAG).w("CALLLINK step=read-failed err=%s", e.javaClass.simpleName)
             cached(roomId)
+        }
+    }
+
+    /**
+     * The other person's newest call invite in this chat → [theirsUrl]. A failed read keeps what was known
+     * (also the copy restored from the phone), so a flaky network never drops a learned link.
+     */
+    private suspend fun readTheirs(me: String, roomId: String) {
+        try {
+            val url = LinkCall.latestLinkFromOthers(http.get(LinkCall.invitesFromOthersPath(roomId, me)), me)
+            if (url != null) theirsUrl[roomId] = url
+            Timber.tag(TAG).d("CALLLINK step=read-theirs found=%s", url != null)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.tag(TAG).w("CALLLINK step=read-theirs-failed err=%s", e.javaClass.simpleName)
+        }
+    }
+
+    /**
+     * chagai.50: a call invite from the other person carried [url] (seen when it rang here). Remembered as this
+     * chat's link when the chat has none of its own, so calls from this phone go to the same meeting.
+     */
+    fun learnFromInvite(roomId: String, url: String?) {
+        val u = CallLinkRules.normalize(url) ?: return
+        theirsUrl[roomId] = u
+        val current = cached(roomId)
+        if (current == null || current.source == Source.THEIRS) {
+            if (current?.url != u) Timber.tag(TAG).i("CALLLINK step=learned-from-invite")
+            remember(roomId, CallLink(u, Source.THEIRS))
         }
     }
 
@@ -182,7 +219,7 @@ object CallLinkRepository {
             http.put(accountDataPath(me, roomId), body)
             accountDataRaw[roomId] = body
         }
-        val link = CallLinkRules.effective(stateRaw[roomId], accountDataRaw[roomId])
+        val link = CallLinkRules.effective(stateRaw[roomId], accountDataRaw[roomId], theirsUrl[roomId])
         remember(roomId, link)
         readAt[roomId] = System.currentTimeMillis()
         Timber.tag(TAG).i("CALLLINK step=saved where=%s", if (savedForChat) "room-state" else "account-data")
@@ -206,7 +243,7 @@ object CallLinkRepository {
                 result = SaveResult.CannotClearShared
             }
         }
-        remember(roomId, CallLinkRules.effective(stateRaw[roomId], accountDataRaw[roomId]))
+        remember(roomId, CallLinkRules.effective(stateRaw[roomId], accountDataRaw[roomId], theirsUrl[roomId]))
         readAt[roomId] = System.currentTimeMillis()
         Timber.tag(TAG).i("CALLLINK step=cleared shared-left=%s", result == SaveResult.CannotClearShared)
         return result
@@ -224,15 +261,21 @@ object CallLinkRepository {
         readAt.clear()
         accountDataRaw.clear()
         stateRaw.clear()
+        theirsUrl.clear()
     }
 
-    private fun encode(link: CallLink) = (if (link.source == Source.MINE) "M|" else "R|") + link.url
+    private fun encode(link: CallLink) = when (link.source) {
+        Source.MINE -> "M|"
+        Source.ROOM -> "R|"
+        Source.THEIRS -> "T|"
+    } + link.url
 
     private fun decode(v: String?): CallLink? {
         v ?: return null
         val source = when {
             v.startsWith("M|") -> Source.MINE
             v.startsWith("R|") -> Source.ROOM
+            v.startsWith("T|") -> Source.THEIRS
             else -> return null
         }
         return CallLinkRules.normalize(v.substring(2))?.let { CallLink(it, source) }

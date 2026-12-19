@@ -186,6 +186,21 @@ object LinkCall {
             }
         }
 
+    /**
+     * chagai.50: the link in the **newest call invite from someone else** in a `/messages` page (newest first),
+     * or null. A phone whose chat has no link of its own uses it, so that calls in both directions go to the
+     * same meeting (the Molly chat: his link is private to his account, but every call he makes carries it).
+     */
+    fun latestLinkFromOthers(messagesJson: String?, me: String): String? {
+        val root = messagesJson?.let { runCatching { obj(Json.parseToJsonElement(it)) }.getOrNull() } ?: return null
+        val chunk = root["chunk"] as? JsonArray ?: return null
+        return chunk.firstNotNullOfOrNull { e ->
+            val ev = obj(e) ?: return@firstNotNullOfOrNull null
+            if (str(ev, "type") != TYPE_INVITE || str(ev, "sender") == me) return@firstNotNullOfOrNull null
+            CallLinkRules.normalize(str(obj(obj(ev["content"])?.get(KEY_LINK)), CallLinkRules.KEY_URL))
+        }
+    }
+
     private fun callEvents(messagesJson: String?, callId: String): List<Triple<String, String, JsonObject>> {
         val root = messagesJson?.let { runCatching { obj(Json.parseToJsonElement(it)) }.getOrNull() } ?: return emptyList()
         val chunk = root["chunk"] as? JsonArray ?: return emptyList()
@@ -214,6 +229,18 @@ object LinkCall {
 
     fun messagesPath(roomId: String) = "/rooms/${enc(roomId)}/messages?dir=b&limit=40&filter=" +
         enc("""{"types":["$TYPE_ANSWER","$TYPE_REJECT","$TYPE_HANGUP"],"lazy_load_members":true}""")
+
+    /** chagai.50: the newest call invites from other people in the chat (for [latestLinkFromOthers]). */
+    fun invitesFromOthersPath(roomId: String, me: String) = "/rooms/${enc(roomId)}/messages?dir=b&limit=10&filter=" +
+        enc(
+            JsonObject(
+                mapOf(
+                    "types" to JsonArray(listOf(JsonPrimitive(TYPE_INVITE))),
+                    "not_senders" to JsonArray(listOf(JsonPrimitive(me))),
+                    "lazy_load_members" to JsonPrimitive(true),
+                )
+            ).toString()
+        )
 
     /**
      * Sends one call event; true when the server took it. Never throws (except cancellation).

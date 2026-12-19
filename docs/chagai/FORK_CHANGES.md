@@ -208,6 +208,24 @@ Encrypted rooms: the call events are sent unencrypted through the client API on 
 encrypted room accepts them and the caller's `/messages` filter sees them. Tests: `CallLinkAnswerTest` +2, `OutgoingLinkCallTest` +2,
 `RingingCallNotificationCreatorTest` +1.
 
+### 8g‴. chagai.50 fix — calls FROM the side without its own link also go to the link
+
+His report (2026-12-19, both on .49): he calls Molly → fine both ways; **Molly calls him → he lands in Jitsi, she is not
+redirected.** Server (read-only, Molly DM, 14:55 + 14:59 UTC): Molly never sent `m.call.invite` — only Element Call events
+(`org.matrix.msc3401.call.member` + `org.matrix.msc4075.rtc.notification` ring). Her phone has **no link for that chat**: his link
+is in *his* room account data (he has power 0 in a chat she created), so her call button made a plain Element Call. His phone
+rang and Answer opened **his** link (Round 29 rule for Element Call rings), but an Element Call caller is never told about that.
+
+| What / why | Where |
+|---|---|
+| New link source **`THEIRS`**: when a chat has neither room state nor own account data, the link carried by the **other person's newest `m.call.invite`** in that chat is used (`/messages` filter `types:[m.call.invite]`, `not_senders:[me]`, limit 10). Precedence: own account data > room state > theirs. A failed read keeps the last known one. | own: `CallLinkRules.Source.THEIRS`, `effective(…, theirsUrl)`, `CallLinkRepository.readTheirs`, `LinkCall.latestLinkFromOthers/invitesFromOthersPath` |
+| **Learned at ring time** too: when a classic invite with a link rings, `CallLinkRepository.learnFromInvite` remembers it for that chat (never replaces own/room link; kept on the phone as `T|url`). | own: `DefaultElementCallEntryPoint.handleIncomingCall` (+1 line) |
+| Room details → Calls shows "It comes from the other person's calls in this chat. Tap to set your own." | own: `CallLinkSection`, `strings_chagai_call_link.xml` |
+
+Result: Molly's call button now sees the chat's link → rings him with a link call → his Answer sends `m.call.answer` → her phone
+follows into the same link (or "They answered — tap to join"). Tests: `CallLinkRulesTest` (+3 asserts), `LinkCallTest` +2,
+`CallLinkRepositoryTest` +4.
+
 ## 9. Build, release, performance
 
 | What / why | Where |

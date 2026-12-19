@@ -75,6 +75,19 @@ call button → `DefaultElementCallEntryPoint.startCall` → (chat has a cached 
   **"They answered — tap to join"** when the answer comes while its call screen is not in front.
 - **Both phones need chagai.48** (the fix is on the answering side; the notification part on the calling side).
 
+## chagai.50: "when Molly calls me, she is not redirected" — fixed
+- **Cause (server + both logs, 2026-12-19):** her calls were never link calls. Her phone had **no link for the chat** (his link is
+  saved privately on his account, see Storage 2), so her call button started a plain Element Call (`call.member` +
+  `rtc.notification` ring, no `m.call.invite`). His phone rang and Answer opened his link — but an Element Call has no answer
+  event, so her phone never knew and she stayed in the built-in call screen alone. His calls to her were fine (invite carries the link).
+- **Fix:** a chat with no link of its own now uses **the link the other person's calls carry** (source `THEIRS`): read from
+  their newest `m.call.invite` in the chat (refresh, every ≤ 60 s while the chat is open) and learned the moment such a call
+  rings. Precedence stays: own account data > room state > theirs. So after his first call to her on .50 (or any earlier one
+  still in the chat — they are read from history), her call button makes a link call, he answers, she follows.
+- Room details → Calls on her phone shows the link with "It comes from the other person's calls in this chat. Tap to set your own."
+  (if she saves it there, it becomes the chat's shared link — she created the chat, so she has the rights).
+- **Both phones need chagai.50** for the caller part on her side (his side needs nothing new; .48+ answers correctly).
+
 ## Limits (known)
 - **The other side needs Matrix Chat chagai.47 or newer** to ring + answer into the link. Stock Element X shows the classic
   call as "Unsupported call" and does not ring → the caller gets "No answer" after 60 s. Element Web rings, but answering
@@ -83,6 +96,8 @@ call button → `DefaultElementCallEntryPoint.startCall` → (chat has a cached 
   app is open).
 - If the caller's screen is not in the foreground when the answer comes in, Android may block opening the link from the
   background; since chagai.48 a "They answered — tap to join" notification appears (on a locked phone it opens the link at once).
+- An **Element Call** ring from a phone that does not know the link (older than .50, or a chat where neither side ever made a
+  link call) is still answered into the callee's link, and that caller is not redirected (Element Call has no answer event).
 - A classic call from Element Web (no link inside) still: Answer → the chat's own link, or the chat + "set a call link" dialog.
 - Only accounts on chagai.website.
 

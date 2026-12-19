@@ -6,6 +6,7 @@
     <string name="chagai_call_link_none">Not set. With a link (Jitsi, Google Meet or any web link), the call button rings the other phone and, once they answer, both of you go to the link instead of the built-in call.</string>
     <string name="chagai_call_link_shared">Calls here ring the other phone, then both of you go to this link. Saved in the chat: everyone here can see it.</string>
     <string name="chagai_call_link_mine">Calls here ring the other phone, then both of you go to this link. Saved only for you (you can\'t change this chat\'s settings); your calls still send it to the other phone.</string>
+    <string name="chagai_call_link_theirs">Calls here ring the other phone, then both of you go to this link. It comes from the other person\'s calls in this chat (they set it). Tap to set your own.</string>
     <string name="chagai_call_link_join">Join call link</string>
     <string name="chagai_call_link_dialog_text">When you call from this chat, the other phone rings; once they answer, both of you go to this link instead of the built-in call. Leave it empty to remove it.</string>
     <string name="chagai_call_link_dialog_text_legacy">That was a classic call (from Element Web or another older app). Matrix Chat can\'t answer those itself. Set a call link for this chat and Answer opens it next time.</string>

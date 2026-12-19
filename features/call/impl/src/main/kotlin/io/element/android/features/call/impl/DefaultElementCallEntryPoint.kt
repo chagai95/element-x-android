@@ -15,6 +15,7 @@ import io.element.android.features.call.api.CallData
 import io.element.android.features.call.api.ElementCallEntryPoint
 import io.element.android.features.call.impl.notifications.CallNotificationData
 import io.element.android.features.call.impl.ui.LinkCallActivity
+import io.element.android.features.transcribetranslate.api.calllink.CallLinkRepository
 import io.element.android.features.transcribetranslate.api.calllink.LinkCall
 import io.element.android.features.call.impl.utils.ActiveCallManager
 import io.element.android.features.call.impl.utils.IntentProvider
@@ -84,6 +85,10 @@ class DefaultElementCallEntryPoint(
     ) {
         // Fork (call link, chagai.47): a classic call from another Matrix Chat carries the caller's link — both meet there.
         val invite = if (isLegacy) LinkCall.fetchInvite(callData.roomId.value, eventId.value) else null
+        // chagai.50: remember the caller's link for this chat (when it has none of its own), so a call FROM this phone
+        // also rings as a link call and the caller side follows into the link — before, Molly's call button made a
+        // plain Element Call (his link is private to his account), he answered into the link and she was left behind.
+        invite?.link?.let { runCatching { CallLinkRepository.learnFromInvite(callData.roomId.value, it) } }
         // Fork (room call link): else the chat's call link, fresh from the server when it answers quickly, else the last known one.
         val callLink = invite?.link ?: CallLinkAnswer.linkFor(context, callData.roomId.value)
         val incomingCallNotificationData = CallNotificationData(
