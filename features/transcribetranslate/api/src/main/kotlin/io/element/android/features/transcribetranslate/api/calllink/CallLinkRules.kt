@@ -36,6 +36,13 @@ object CallLinkRules {
 
         /** His room account data: only his account sees it. */
         MINE,
+
+        /**
+         * chagai.50: neither is set here, but the **other person's** call invites in this chat carry their link
+         * (`website.chagai.call_link` inside `m.call.invite`). Used so that calls from this phone go to the same
+         * link — e.g. Molly's phone in the Molly chat, where his link is private to his account.
+         */
+        THEIRS,
     }
 
     data class CallLink(val url: String, val source: Source)
@@ -67,10 +74,14 @@ object CallLinkRules {
         return normalize(url)
     }
 
-    /** The link this phone uses: his own (account data) first, else the chat's (state). */
-    fun effective(roomStateJson: String?, accountDataJson: String?): CallLink? {
+    /**
+     * The link this phone uses: his own (account data) first, else the chat's (state), else (chagai.50) the link
+     * the other person's calls in this chat carry ([theirsUrl]).
+     */
+    fun effective(roomStateJson: String?, accountDataJson: String?, theirsUrl: String? = null): CallLink? {
         parseUrl(accountDataJson)?.let { return CallLink(it, Source.MINE) }
         parseUrl(roomStateJson)?.let { return CallLink(it, Source.ROOM) }
+        normalize(theirsUrl)?.let { return CallLink(it, Source.THEIRS) }
         return null
     }
 

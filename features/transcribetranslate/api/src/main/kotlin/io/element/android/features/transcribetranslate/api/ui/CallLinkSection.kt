@@ -66,6 +66,7 @@ fun CallLinkSection(roomId: String) {
                         null -> stringResource(R.string.chagai_call_link_none)
                         CallLinkRules.Source.ROOM -> link.url + "\n" + stringResource(R.string.chagai_call_link_shared)
                         CallLinkRules.Source.MINE -> link.url + "\n" + stringResource(R.string.chagai_call_link_mine)
+                        CallLinkRules.Source.THEIRS -> link.url + "\n" + stringResource(R.string.chagai_call_link_theirs)
                     }
                 )
             },

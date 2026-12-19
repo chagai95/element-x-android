@@ -48,6 +48,10 @@ class CallLinkRulesTest {
         assertThat(CallLinkRules.effective(room, mine)).isEqualTo(CallLink("https://meet.chagai.website/molly", Source.MINE))
         assertThat(CallLinkRules.effective(room, null)).isEqualTo(CallLink("https://meet.jit.si/room", Source.ROOM))
         assertThat(CallLinkRules.effective(room, "{}")).isEqualTo(CallLink("https://meet.jit.si/room", Source.ROOM))
+        // chagai.50: the other person's link only when there is nothing of our own
+        assertThat(CallLinkRules.effective(room, null, "https://meet.chagai.website/theirs")).isEqualTo(CallLink("https://meet.jit.si/room", Source.ROOM))
+        assertThat(CallLinkRules.effective(null, "{}", "meet.chagai.website/theirs")).isEqualTo(CallLink("https://meet.chagai.website/theirs", Source.THEIRS))
+        assertThat(CallLinkRules.effective(null, null, "javascript:x")).isNull()
         assertThat(CallLinkRules.effective(null, null)).isNull()
     }
 

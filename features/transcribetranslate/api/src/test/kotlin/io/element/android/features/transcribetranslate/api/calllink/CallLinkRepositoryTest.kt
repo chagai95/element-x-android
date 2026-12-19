@@ -134,4 +134,58 @@ class CallLinkRepositoryTest {
         CallLinkRepository.clearAskToSet()
         assertThat(CallLinkRepository.askToSet.value).isNull()
     }
+
+    // --- chagai.50: the other person's calls carry their link ---
+
+    private val theirsPath get() = LinkCall.invitesFromOthersPath(room, me)
+
+    private fun invitesPage(vararg senderAndUrl: Pair<String, String?>) = """{"chunk":[""" + senderAndUrl.joinToString(",") { (sender, url) ->
+        val link = url?.let { ""","website.chagai.call_link":{"url":"$it"}""" }.orEmpty()
+        """{"type":"m.call.invite","sender":"$sender","content":{"call_id":"c","version":"1"$link}}"""
+    } + "]}"
+
+    @Test
+    fun `a chat with no link of its own uses the link the other person's calls carry`() = runTest {
+        server.docs[theirsPath] = invitesPage("@chagai:chagai.website" to "https://meet.chagai.website/molly")
+        val link = CallLinkRepository.refresh(room, maxAgeMs = 0)
+        assertThat(link).isEqualTo(CallLinkRules.CallLink("https://meet.chagai.website/molly", Source.THEIRS))
+        assertThat(CallLinkRepository.cached(room)?.source).isEqualTo(Source.THEIRS)
+    }
+
+    @Test
+    fun `her own or the chat's link wins over the other person's, and the invites are not even read then`() = runTest {
+        server.docs[theirsPath] = invitesPage("@chagai:chagai.website" to "https://meet.chagai.website/molly")
+        server.docs[statePath] = """{"url":"https://meet.jit.si/room"}"""
+        val reads = mutableListOf<String>()
+        val inner = server
+        CallLinkRepository.http = object : CallLinkRepository.Http {
+            override suspend fun get(path: String): String? = inner.get(path).also { reads += path }
+            override suspend fun put(path: String, body: String) = inner.put(path, body)
+        }
+        assertThat(CallLinkRepository.refresh(room, maxAgeMs = 0)?.source).isEqualTo(Source.ROOM)
+        assertThat(reads).doesNotContain(theirsPath)
+    }
+
+    @Test
+    fun `a link learned from a ringing invite is kept, but never replaces one of her own`() = runTest {
+        CallLinkRepository.learnFromInvite(room, "meet.chagai.website/molly")
+        assertThat(CallLinkRepository.cached(room)).isEqualTo(CallLinkRules.CallLink("https://meet.chagai.website/molly", Source.THEIRS))
+        // The server has no invite page for her (e.g. it failed / nothing found): the learned link stays.
+        assertThat(CallLinkRepository.refresh(room, maxAgeMs = 0)?.url).isEqualTo("https://meet.chagai.website/molly")
+        // She sets her own → it wins; a later ring with another link does not replace it.
+        assertThat(CallLinkRepository.set(room, "https://meet.jit.si/hers")).isEqualTo(SaveResult.SavedForChat)
+        CallLinkRepository.learnFromInvite(room, "https://meet.chagai.website/other")
+        assertThat(CallLinkRepository.cached(room)?.url).isEqualTo("https://meet.jit.si/hers")
+        // She removes hers → back to the other person's link.
+        assertThat(CallLinkRepository.set(room, "")).isEqualTo(SaveResult.Cleared)
+        assertThat(CallLinkRepository.cached(room)?.url).isEqualTo("https://meet.chagai.website/other")
+    }
+
+    @Test
+    fun `a non-web link in someone's invite is ignored`() = runTest {
+        CallLinkRepository.learnFromInvite(room, "javascript:alert(1)")
+        assertThat(CallLinkRepository.cached(room)).isNull()
+        server.docs[theirsPath] = invitesPage("@chagai:chagai.website" to "intent://x")
+        assertThat(CallLinkRepository.refresh(room, maxAgeMs = 0)).isNull()
+    }
 }
