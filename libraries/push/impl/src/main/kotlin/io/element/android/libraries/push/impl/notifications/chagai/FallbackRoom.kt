@@ -20,6 +20,12 @@ object FallbackRoom {
     const val MIXED = ""
 
     /**
+     * Intent extra of the "Mark as read" action on that notification (only offered when it counts one chat): marks the
+     * chat read AND clears the generic notification. Upstream gave it no action at all, so it could only be swiped away.
+     */
+    const val EXTRA_CLEAR_FALLBACK = "chagai_clear_fallback"
+
+    /**
      * @param hasExisting a fallback notification is already shown and is being updated
      * @param existingRoom the value stored by that notification (null when it predates this feature)
      * @param newRooms the rooms of the messages being added

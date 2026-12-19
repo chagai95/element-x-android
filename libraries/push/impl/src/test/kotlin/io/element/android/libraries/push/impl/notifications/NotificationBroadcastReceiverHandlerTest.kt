@@ -274,6 +274,31 @@ class NotificationBroadcastReceiverHandlerTest : RobolectricTest() {
     }
 
     @Test
+    fun `Fork - Mark as read on the generic notification marks the chat read and clears that notification`() = runTest {
+        val markAsReadResult = lambdaRecorder<ReceiptType, Result<Unit>> { Result.success(Unit) }
+        val clearMessagesForRoomLambda = lambdaRecorder<SessionId, RoomId, Unit> { _, _ -> }
+        val clearFallbackLambda = lambdaRecorder<SessionId, Unit> { _ -> }
+        val timeline = FakeTimeline(markAsReadResult = markAsReadResult)
+        val sut = createNotificationBroadcastReceiverHandler(
+            sessionPreferencesStore = FakeSessionPreferencesStoreFactory(
+                getLambda = lambdaRecorder { _, _ -> InMemorySessionPreferencesStore(isSendPublicReadReceiptsEnabled = true) },
+            ),
+            joinedRoom = FakeJoinedRoom(baseRoom = FakeBaseRoom(), liveTimeline = timeline, createTimelineResult = { Result.success(timeline) }),
+            notificationCleaner = FakeNotificationCleaner(
+                clearMessagesForRoomLambda = clearMessagesForRoomLambda,
+                clearFallbackLambda = clearFallbackLambda,
+            ),
+        )
+        val intent = createIntent(action = actionIds.markRoomRead, roomId = A_ROOM_ID)
+            .putExtra(io.element.android.libraries.push.impl.notifications.chagai.FallbackRoom.EXTRA_CLEAR_FALLBACK, true)
+        sut.onReceive(intent)
+        runCurrent()
+        clearFallbackLambda.assertions().isCalledOnce().with(value(A_SESSION_ID))
+        clearMessagesForRoomLambda.assertions().isCalledOnce().with(value(A_SESSION_ID), value(A_ROOM_ID))
+        markAsReadResult.assertions().isCalledOnce().with(value(ReceiptType.READ))
+    }
+
+    @Test
     fun `Test join room without room`() = runTest {
         val sut = createNotificationBroadcastReceiverHandler()
         sut.onReceive(

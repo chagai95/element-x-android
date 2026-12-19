@@ -146,6 +146,8 @@ class DefaultNotificationDrawerManager(
     /**
      * Remove the fallback notification for the session.
      */
+    override fun clearFallback(sessionId: SessionId) = clearFallbackForSession(sessionId) // fork (Matrix Chat)
+
     fun clearFallbackForSession(sessionId: SessionId) {
         notificationDisplayer.cancelNotification(
             DefaultNotificationDataFactory.FALLBACK_NOTIFICATION_TAG,

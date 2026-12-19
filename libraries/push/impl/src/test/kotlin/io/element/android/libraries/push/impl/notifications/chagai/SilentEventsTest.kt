@@ -15,6 +15,19 @@ class SilentEventsTest {
     private val pollAnswer = "msg=Unsupported Event Type: 'org.matrix.msc3381.poll.response', " +
         "details=Unsupported Event Type: 'org.matrix.msc3381.poll.response'"
 
+    /** The message the app logged on 2026-12-19 (newer SDK: double quotes) — this one slipped through. */
+    private val pollAnswerDoubleQuoted = "msg=Unsupported Event Type: \"org.matrix.msc3381.poll.response\", " +
+        "details=Unsupported Event Type: \"org.matrix.msc3381.poll.response\""
+
+    @Test
+    fun `poll answers are silent whichever quotes the SDK uses`() {
+        assertThat(SilentEvents.isSilent(pollAnswerDoubleQuoted)).isTrue()
+        assertThat(SilentEvents.isSilent("Unsupported Event Type: \"m.poll.end\"")).isTrue()
+        assertThat(SilentEvents.isSilent("Unsupported Event Type: \"org.matrix.msc3381.poll.start\"")).isFalse()
+        val silenced = SilentEvents.filter(Result.failure<String>(NotificationResolverException.UnknownError(pollAnswerDoubleQuoted)))
+        assertThat(silenced.exceptionOrNull()).isEqualTo(NotificationResolverException.EventFilteredOut)
+    }
+
     @Test
     fun `poll answers and poll ends are silent`() {
         assertThat(SilentEvents.isSilent(pollAnswer)).isTrue()
