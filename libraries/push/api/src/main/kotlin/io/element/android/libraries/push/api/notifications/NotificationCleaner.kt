@@ -35,6 +35,11 @@ interface NotificationCleaner {
     fun clearMessagesForRoom(sessionId: SessionId, roomId: RoomId)
 
     /**
+     * Fork (Matrix Chat): dismisses the generic "You have N new messages." notification of a session.
+     */
+    fun clearFallback(sessionId: SessionId) {}
+
+    /**
      * Dismisses the message notifications of one thread, leaving the rest of the room's notifications in place.
      *
      * @param sessionId the session the room belongs to.

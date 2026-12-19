@@ -23,7 +23,12 @@ class FakeNotificationCleaner(
     private val clearMembershipNotificationForSessionLambda: (SessionId) -> Unit = { lambdaError() },
     private val clearMembershipNotificationForRoomLambda: (SessionId, RoomId) -> Unit = { _, _ -> lambdaError() },
     private val clearReadRoomsNotificationsLambda: (SessionId) -> Unit = { lambdaError() },
+    private val clearFallbackLambda: (SessionId) -> Unit = { lambdaError() },
 ) : NotificationCleaner {
+    override fun clearFallback(sessionId: SessionId) {
+        clearFallbackLambda(sessionId)
+    }
+
     override fun clearAllMessagesEvents(sessionId: SessionId) {
         clearAllMessagesEventsLambda(sessionId)
     }

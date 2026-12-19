@@ -20,7 +20,8 @@ import io.element.android.libraries.matrix.api.exception.NotificationResolverExc
  * its question.
  */
 object SilentEvents {
-    private val UNSUPPORTED = Regex("""Unsupported Event Type: '([^']+)'""")
+    // The SDK quoted the type with ' up to chagai.4x and with " since its 2026-12 update: accept both.
+    private val UNSUPPORTED = Regex("""Unsupported Event Type: ['"]([^'"]+)['"]""")
     private val SILENT_TYPES = setOf(
         "org.matrix.msc3381.poll.response",
         "m.poll.response",

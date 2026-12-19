@@ -22,6 +22,7 @@ import io.element.android.libraries.push.impl.R
 import io.element.android.libraries.push.impl.notifications.NotificationActionIds
 import io.element.android.libraries.push.impl.notifications.NotificationBroadcastReceiver
 import io.element.android.libraries.push.impl.notifications.RoomEventGroupInfo
+import io.element.android.libraries.push.impl.notifications.chagai.FallbackRoom
 import io.element.android.services.toolbox.api.strings.StringProvider
 import io.element.android.services.toolbox.api.systemclock.SystemClock
 
@@ -32,13 +33,18 @@ class MarkAsReadActionFactory(
     private val stringProvider: StringProvider,
     private val clock: SystemClock,
 ) {
-    fun create(roomInfo: RoomEventGroupInfo, threadId: ThreadId?): NotificationCompat.Action? {
+    /**
+     * @param clearFallback fork (Matrix Chat): the action sits on the generic "You have N new messages." notification,
+     *   which is cleared too (see [io.element.android.libraries.push.impl.notifications.chagai.FallbackRoom]).
+     */
+    fun create(roomInfo: RoomEventGroupInfo, threadId: ThreadId?, clearFallback: Boolean = false): NotificationCompat.Action? {
         if (!NotificationConfig.SHOW_MARK_AS_READ_ACTION) return null
         val sessionId = roomInfo.sessionId.value
         val roomId = roomInfo.roomId.value
         val intent = Intent(context, NotificationBroadcastReceiver::class.java)
         intent.action = actionIds.markRoomRead
-        intent.data = createIgnoredUri("markRead/$sessionId/$roomId" + threadId?.let { "/$it" }.orEmpty())
+        intent.data = createIgnoredUri("markRead/$sessionId/$roomId" + threadId?.let { "/$it" }.orEmpty() + if (clearFallback) "/fallback" else "")
+        if (clearFallback) intent.putExtra(FallbackRoom.EXTRA_CLEAR_FALLBACK, true) // fork (Matrix Chat)
         intent.putExtra(NotificationBroadcastReceiver.KEY_SESSION_ID, sessionId)
         intent.putExtra(NotificationBroadcastReceiver.KEY_ROOM_ID, roomId)
         threadId?.let { intent.putExtra(NotificationBroadcastReceiver.KEY_THREAD_ID, threadId.value) }

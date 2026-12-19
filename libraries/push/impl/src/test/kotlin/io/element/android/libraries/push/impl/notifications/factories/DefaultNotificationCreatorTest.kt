@@ -23,6 +23,7 @@ import io.element.android.libraries.matrix.test.AN_EVENT_ID
 import io.element.android.libraries.matrix.test.AN_EVENT_ID_2
 import io.element.android.libraries.matrix.test.A_COLOR_INT
 import io.element.android.libraries.matrix.test.A_ROOM_ID
+import io.element.android.libraries.matrix.test.A_ROOM_ID_2
 import io.element.android.libraries.matrix.test.A_SESSION_ID
 import io.element.android.libraries.matrix.test.A_THREAD_ID
 import io.element.android.libraries.matrix.test.core.aBuildMeta
@@ -104,8 +105,25 @@ class DefaultNotificationCreatorTest : RobolectricTest() {
         // Fork (Matrix Chat): one chat -> the notification remembers it and a tap opens it.
         assertThat(result.extras.getString("CHAGAI_FALLBACK_ROOM")).isEqualTo(aFallbackNotifiableEvent().roomId.value)
         assertThat(result.contentIntent).isNotNull()
+        // Fork (Matrix Chat): one chat -> a "Mark as read" action that also clears this notification.
+        assertThat(result.actions?.map { it.semanticAction }).containsExactly(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
         // The notification must be posted on the silent channel.
         channelIdForMessage.assertions().isCalledOnce().with(value(A_SESSION_ID), value(false))
+    }
+
+    @Test
+    fun `fallback notification counting two chats has no Mark as read`() {
+        val sut = createNotificationCreator()
+        val result = sut.createFallbackNotification(
+            existingNotification = null,
+            notificationAccountParams = aNotificationAccountParams(),
+            fallbackNotifiableEvents = listOf(
+                aFallbackNotifiableEvent(),
+                aFallbackNotifiableEvent(roomId = A_ROOM_ID_2, eventId = AN_EVENT_ID_2),
+            )
+        )
+        assertThat(result.extras.getString("CHAGAI_FALLBACK_ROOM")).isEmpty()
+        assertThat(result.actions.orEmpty()).isEmpty()
     }
 
     @Test

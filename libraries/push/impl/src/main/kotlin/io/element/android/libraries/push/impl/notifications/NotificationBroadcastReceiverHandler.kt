@@ -24,6 +24,7 @@ import io.element.android.libraries.matrix.api.timeline.Timeline
 import io.element.android.libraries.preferences.api.store.SessionPreferencesStoreFactory
 import io.element.android.libraries.push.api.notifications.NotificationCleaner
 import io.element.android.libraries.push.impl.R
+import io.element.android.libraries.push.impl.notifications.chagai.FallbackRoom
 import io.element.android.libraries.push.impl.notifications.model.NotifiableMessageEvent
 import io.element.android.libraries.push.impl.push.OnNotifiableEventReceived
 import io.element.android.services.appnavstate.api.ActiveRoomsHolder
@@ -86,6 +87,8 @@ class NotificationBroadcastReceiverHandler(
                 } else {
                     notificationCleaner.clearMessagesForThread(sessionId, roomId, threadId)
                 }
+                // Fork (Matrix Chat): pressed on the generic "You have N new messages." notification.
+                if (intent.getBooleanExtra(FallbackRoom.EXTRA_CLEAR_FALLBACK, false)) notificationCleaner.clearFallback(sessionId)
                 job = handleMarkAsRead(sessionId, roomId, threadId)
             }
             actionIds.join -> if (roomId != null) {

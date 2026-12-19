@@ -369,6 +369,13 @@ class DefaultNotificationCreator(
             .setWhen(fallbackNotifiableEvent.timestamp)
             .setContentIntent(fallbackIntent)
             .setPriority(NotificationCompat.PRIORITY_LOW)
+            .apply {
+                // Fork (Matrix Chat): one chat -> "Mark as read" (marks it read, clears this notification).
+                if (fallbackRoom != FallbackRoom.MIXED) {
+                    val roomInfo = RoomEventGroupInfo(fallbackNotifiableEvent.sessionId, RoomId(fallbackRoom), roomDisplayName = "")
+                    addAction(markAsReadActionFactory.create(roomInfo, threadId = null, clearFallback = true))
+                }
+            }
             .build()
     }
 
