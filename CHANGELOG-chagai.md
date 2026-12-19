@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.50 — 2026-12-19
+
+- Call link: when Molly calls you, her phone now also goes to the link once you answer (her phone learns the chat's link from your calls)
+
 ## 26.09.4-chagai.49 — 2026-12-19
 
 - WhatsApp poll votes no longer pop up as 'You have N new messages.' (they slipped back in after a library update). And if that generic notification ever shows for one chat, it now has a Mark as read button.
