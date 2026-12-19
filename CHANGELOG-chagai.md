@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.09.4-chagai.49 — 2026-12-19
+
+- WhatsApp poll votes no longer pop up as 'You have N new messages.' (they slipped back in after a library update). And if that generic notification ever shows for one chat, it now has a Mark as read button.
+
 ## 26.09.4-chagai.48 — 2026-12-18
 
 - Call link calls: when the other phone answers, your phone now stops ringing and opens the same link (before, the answer never reached you). If your call screen isn't in front, a 'They answered — tap to join' notification appears.
