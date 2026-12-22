@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.12.3-chagai.51 — 2026-12-22
+
+- Based on Element X 26.12.3 (was 26.09.4): three months of upstream fixes and features; all Matrix Chat features kept
+
 ## 26.09.4-chagai.50 — 2026-12-19
 
 - Call link: when Molly calls you, her phone now also goes to the link once you answer (her phone learns the chat's link from your calls)
