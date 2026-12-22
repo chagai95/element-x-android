@@ -34,6 +34,8 @@ data class NotifiableMessageEvent(
     val threadId: ThreadId?,
     val roomName: String?,
     val roomIsDm: Boolean = false,
+    // true if the current user is allowed to send messages in the room
+    val canSendMessage: Boolean = true,
     val roomAvatarPath: String? = null,
     val senderAvatarPath: String? = null,
     val soundName: String? = null,
@@ -51,7 +53,7 @@ data class NotifiableMessageEvent(
     // Fork (Matrix Chat): a Connect Bern spam alert, for its "Remove from all groups + delete" button.
     val cbAlert: io.element.android.features.cbmod.api.model.CbAlert? = null,
 ) : NotifiableEvent {
-    override val description: String = body ?: ""
+    override val description: String = body.orEmpty()
 
     // Example of value:
     // content://io.element.android.x.debug.notifications.fileprovider/downloads/temp/notif/matrix.org/XGItzSDOnSyXjYtOPfiKexDJ

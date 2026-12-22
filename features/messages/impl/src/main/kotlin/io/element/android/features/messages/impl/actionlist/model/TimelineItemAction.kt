@@ -45,6 +45,7 @@ enum class TimelineItemAction(
     // Fork (Matrix Chat): Connect Bern moderation (features/cbmod).
     CbModRemoveFromAll(R.string.chagai_action_cbmod_remove, CompoundDrawables.ic_compound_block, destructive = true),
 
-    // Note: this action is not used in UI for now
+    // Note: these actions are not used in UI for now
     RetrySending(CommonStrings.action_retry, CompoundDrawables.ic_compound_send_solid),
+    AbortSending(CommonStrings.action_cancel, CompoundDrawables.ic_compound_send_solid),
 }

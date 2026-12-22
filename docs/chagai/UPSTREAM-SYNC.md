@@ -35,6 +35,21 @@ listed conflicts by hand), walk the checklist below, then `./release.sh --notes 
   and `Versions.kt`; resources in `app/src/main/res`.
 - **Never rename internal packages** (BRANDING.md §7).
 
+### Merged v26.12.3 (2026-12-22, from v26.09.4, 1,404 upstream commits) — what clashed and how
+- Translations (`features/login/.../values-*/translations.xml`, 41 files): took upstream's file and only removed
+  `screen_onboarding_welcome_title` again (our headline lives in `values/localazy.xml`). Upstream also dropped `..._welcome_subtitle`.
+- Read-elsewhere cherry-pick (`LoggedInEventProcessor(.kt|Test)`, `LoggedInFlowNode`, `FakeNotificationCleaner`): upstream's
+  newer version taken; our `clearFallback` fake lambda kept. `DefaultNotificationDrawerManager`: upstream tag parsing + our
+  "summary left behind" fix (`justCancelled`).
+- `MatrixSessionCache` (+tests): our four session observers + upstream's `AppMigrationRunner`.
+- `ModerationAction` `when`s are exhaustive upstream now → our `OpenChat` branch + `KickUser, BanUser, UnbanUser` (no `else`).
+- Calls: upstream's Answer now goes through `IncomingCallActivity` (`EXTRA_ANSWER_IMMEDIATELY`, native-call flag); our call-link
+  Answer (`CallLinkAnswerActivity`) still replaces it for link/classic calls; `startCall` checks the link first, then upstream's
+  native/WebView choice. Upstream moved call tests to `features.call.impl.*` packages.
+- `RustMatrixClient` is `@AssistedInject` now; ghost-room sweep kept next to upstream's search backfill.
+- Removed upstream deps we had kept by accident (`constraintlayout` in messages), `gradle.properties` isolated projects off.
+- Kept our `matrixchat://open` intent-filter although upstream removed theirs (see FORK_CHANGES §1).
+
 ## Hot spots — upstream files we edit (watch these on every merge)
 | File | Why we touch it | Lines |
 |---|---|---|
@@ -48,7 +63,8 @@ listed conflicts by hand), walk the checklist below, then `./release.sh --notes 
 | `libraries/push/impl/.../DefaultPushService.kt`, `pushproviders/unifiedpush/.../UnifiedPushConfig.kt` | push self-setup, gateway | +11/-2, +20 |
 | `features/preferences/.../ElementLegal.kt`, `NotificationSettingsState.kt` | About link, push status | small |
 | `features/login/impl/src/main/res/values-*/translations.xml` | branded strings — **conflicted (values-ro) with v26.10.0**; prefer `values/strings_chagai.xml` overrides over editing upstream translation files | — |
-| `app/src/main/AndroidManifest.xml` | intent/scheme | +1/-1 |
+| `app/src/main/AndroidManifest.xml` | intent/scheme — upstream deleted its deep-link filter in v26.12, ours stays | +9 |
+| `gradle.properties` | isolated projects off (capped Gradle home has no configuration cache) | 1 |
 | `libraries/push/impl/.../model/NotifiableMessageEvent.kt`, `DefaultNotifiableEventResolver.kt`, `factories/NotificationCreator.kt` | callbot link (`linkUrl`) + Instagram link (`instagramUrl`, chagai.25) + Open link action; chagai.26: tidy body, silent poll answers (resolver), fallback notification opens its chat (creator) | +2, +5, +21 |
 | `libraries/push/impl/.../notifications/NotificationBroadcastReceiver{,Handler}.kt` | Open link / Dismiss mark read: handler returns the started `Job?`, receiver `goAsync`s on it (chagai.23) | ~+12, ~+8 |
 | `libraries/push/impl/.../push/DefaultPushHandler.kt` (+ `DefaultPushHandlerTest` factory) | badge push clears read notifications (logic in own `chagai/ReadElsewhere.kt`) | ~+15 |

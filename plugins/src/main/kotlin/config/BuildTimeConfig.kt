@@ -39,4 +39,7 @@ object BuildTimeConfig {
     val PUSHER_APP_ID_RELEASE: String? = "website.chagai.matrixchat"
     val PUSHER_APP_ID_DEBUG: String? = "website.chagai.matrixchat.debug"
     val PUSHER_APP_ID_NIGHTLY: String? = "website.chagai.matrixchat.nightly"
+    const val ELEMENT_LINKS_ENABLED: Boolean = true
+    const val ELEMENT_MOBILE_LINK_PATH: String = "/element/"
+    const val MATRIX_SCHEME_LINKS_ENABLED: Boolean = false
 }

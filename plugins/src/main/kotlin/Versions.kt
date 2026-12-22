@@ -39,13 +39,13 @@ private const val versionYear = 26
  * Month of the version on 2 digits. Value must be in [1,12].
  * Do not update this value. it is updated by the release script.
  */
-private const val versionMonth = 9
+private const val versionMonth = 12
 
 /**
  * Release number in the month. Value must be in [0,99].
  * Do not update this value. it is updated by the release script.
  */
-private const val versionReleaseNumber = 4
+private const val versionReleaseNumber = 3
 
 /**
  * Chagai fork build number on top of the upstream release above.
@@ -74,6 +74,11 @@ object Versions {
     const val COMPILE_SDK = 37
 
     /**
+     * Compile SDK minor version. Some AndroidX libraries require a minimum minor API level.
+     */
+    const val COMPILE_SDK_MINOR = 1
+
+    /**
      * Build tools version. Must be kept in sync with COMPILE_SDK.
      * The value is used by the release script.
      */
@@ -98,7 +103,7 @@ object Versions {
     /**
      * minSdkVersion that will be set in the Android Manifest.
      */
-    val minSdk = if (isEnterpriseBuild) MIN_SDK_ENTERPRISE else MIN_SDK_FOSS
+    fun minSdk(isEnterpriseBuild: Boolean) = if (isEnterpriseBuild) MIN_SDK_ENTERPRISE else MIN_SDK_FOSS
 
     /**
      * Java version used for compilation.

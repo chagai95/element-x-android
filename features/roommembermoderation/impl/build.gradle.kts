@@ -22,7 +22,7 @@ android {
     }
 }
 
-setupDependencyInjection()
+setupDependencyInjection(generateNodeFactories = false)
 
 dependencies {
     // Fork (Matrix Chat): Connect Bern group moderation in the member sheet.

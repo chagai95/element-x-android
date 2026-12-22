@@ -49,7 +49,6 @@ import io.element.android.libraries.designsystem.theme.components.Icon
 import io.element.android.libraries.designsystem.theme.components.IconButton
 import io.element.android.libraries.designsystem.theme.components.Scaffold
 import io.element.android.libraries.designsystem.theme.components.Text
-import io.element.android.libraries.designsystem.theme.components.TextField
 import io.element.android.libraries.designsystem.theme.components.TopAppBar
 
 /**
@@ -124,7 +123,7 @@ fun NotesScreen(
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            TextField(
+            ValueTextField(
                 value = query,
                 onValueChange = { query = it },
                 placeholder = stringResource(R.string.notes_search_placeholder),

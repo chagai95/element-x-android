@@ -143,6 +143,7 @@ class DefaultCallNotificationEventResolver(
                     },
                     roomName = roomDisplayName,
                     roomIsDm = isDm,
+                    canSendMessage = canSendMessage,
                     roomAvatarPath = roomAvatarUrl,
                     senderAvatarPath = senderAvatarUrl,
                     type = EventType.RTC_NOTIFICATION,

@@ -47,7 +47,6 @@ import io.element.android.libraries.designsystem.theme.components.IconButton
 import io.element.android.libraries.designsystem.theme.components.Scaffold
 import io.element.android.libraries.designsystem.theme.components.Text
 import io.element.android.libraries.designsystem.theme.components.TextButton
-import io.element.android.libraries.designsystem.theme.components.TextField
 import io.element.android.libraries.designsystem.theme.components.TopAppBar
 
 /**
@@ -104,7 +103,7 @@ fun NoteEditorScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
         ) {
-            TextField(
+            ValueTextField(
                 value = note.title,
                 onValueChange = { onChange(note.copy(title = it)) },
                 placeholder = stringResource(R.string.notes_editor_title_placeholder),
@@ -112,7 +111,7 @@ fun NoteEditorScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(8.dp))
-            TextField(
+            ValueTextField(
                 value = note.body,
                 onValueChange = { onChange(note.copy(body = it)) },
                 placeholder = stringResource(R.string.notes_editor_body_placeholder),
@@ -223,7 +222,7 @@ private fun ChecklistEditor(
                         tint = if (item.done) ElementTheme.colors.iconAccentPrimary else ElementTheme.colors.iconTertiary,
                     )
                 }
-                TextField(
+                ValueTextField(
                     value = item.text,
                     onValueChange = { text ->
                         onItemsChange(items.toMutableList().also { it[index] = item.copy(text = text) })

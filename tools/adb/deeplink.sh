@@ -6,6 +6,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial.
 # Please see LICENSE files in the repository root for full details.
 
+# Simulate a notification click.
 # Format is:
 # matrixchat://open/{sessionId} to open a session
 # matrixchat://open/{sessionId}/{roomId} to open a room

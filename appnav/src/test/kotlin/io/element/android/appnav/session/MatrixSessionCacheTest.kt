@@ -10,6 +10,8 @@ package io.element.android.appnav.session
 
 import com.bumble.appyx.core.state.MutableSavedStateMapImpl
 import com.google.common.truth.Truth.assertThat
+import io.element.android.features.migration.api.AppMigrationRunner
+import io.element.android.features.migration.test.FakeAppMigrationRunner
 import io.element.android.features.networkmonitor.test.FakeNetworkMonitor
 import io.element.android.libraries.matrix.api.MatrixClient
 import io.element.android.libraries.matrix.test.A_SESSION_ID
@@ -65,6 +67,26 @@ class MatrixSessionCacheTest {
     }
 
     @Test
+    fun `getOrRestore runs the pending migrations before restoring the client`() = runTest {
+        val events = mutableListOf<String>()
+        val fakeMatrixClient = FakeMatrixClient(sessionCoroutineScope = backgroundScope, userIdServerNameLambda = { A_SESSION_ID.value })
+        val fakeAuthenticationService = FakeMatrixAuthenticationService(
+            matrixClientResult = {
+                events.add("restore")
+                Result.success(fakeMatrixClient)
+            }
+        )
+        val matrixSessionCache = createMatrixSessionCache(
+            authenticationService = fakeAuthenticationService,
+            appMigrationRunner = FakeAppMigrationRunner(runPendingMigrationsResult = { events.add("migrations") }),
+        )
+
+        assertThat(matrixSessionCache.getOrRestore(A_SESSION_ID).getOrNull()).isEqualTo(fakeMatrixClient)
+
+        assertThat(events).containsExactly("migrations", "restore").inOrder()
+    }
+
+    @Test
     fun `test remove`() = runTest {
         val fakeAuthenticationService = FakeMatrixAuthenticationService()
         val matrixSessionCache = createMatrixSessionCache(fakeAuthenticationService)
@@ -72,9 +94,11 @@ class MatrixSessionCacheTest {
         fakeAuthenticationService.givenMatrixClient(fakeMatrixClient)
         assertThat(matrixSessionCache.getOrRestore(A_SESSION_ID).getOrNull()).isEqualTo(fakeMatrixClient)
         assertThat(matrixSessionCache.getOrNull(A_SESSION_ID)).isEqualTo(fakeMatrixClient)
+        assertThat(matrixSessionCache.matrixClients.value).containsExactly(fakeMatrixClient)
         // Remove
         matrixSessionCache.remove(A_SESSION_ID)
         assertThat(matrixSessionCache.getOrNull(A_SESSION_ID)).isNull()
+        assertThat(matrixSessionCache.matrixClients.value).isEmpty()
     }
 
     @Test
@@ -85,9 +109,11 @@ class MatrixSessionCacheTest {
         fakeAuthenticationService.givenMatrixClient(fakeMatrixClient)
         assertThat(matrixSessionCache.getOrRestore(A_SESSION_ID).getOrNull()).isEqualTo(fakeMatrixClient)
         assertThat(matrixSessionCache.getOrNull(A_SESSION_ID)).isEqualTo(fakeMatrixClient)
+        assertThat(matrixSessionCache.matrixClients.value).containsExactly(fakeMatrixClient)
         // Remove all
         matrixSessionCache.removeAll()
         assertThat(matrixSessionCache.getOrNull(A_SESSION_ID)).isNull()
+        assertThat(matrixSessionCache.matrixClients.value).isEmpty()
     }
 
     @Test
@@ -129,6 +155,7 @@ class MatrixSessionCacheTest {
         authenticationService: FakeMatrixAuthenticationService = FakeMatrixAuthenticationService(),
         syncOrchestratorFactory: SyncOrchestrator.Factory = createSyncOrchestratorFactory(),
         analyticsService: FakeAnalyticsService = FakeAnalyticsService(),
+        appMigrationRunner: AppMigrationRunner = FakeAppMigrationRunner(),
     ) = MatrixSessionCache(
         authenticationService = authenticationService,
         syncOrchestratorFactory = syncOrchestratorFactory,
@@ -137,6 +164,7 @@ class MatrixSessionCacheTest {
         notesSessionObserverFactory = FakeNotesSessionObserver.Factory(),
         pushSessionObserverFactory = PushSessionObserver.Factory { _, _ -> PushSessionObserver {} },
         transcribeTranslateSessionObserverFactory = TranscribeTranslateSessionObserver.Factory { _, _ -> TranscribeTranslateSessionObserver {} },
+        appMigrationRunner = appMigrationRunner,
     )
 
     private fun TestScope.createSyncOrchestratorFactory(): SyncOrchestrator.Factory {

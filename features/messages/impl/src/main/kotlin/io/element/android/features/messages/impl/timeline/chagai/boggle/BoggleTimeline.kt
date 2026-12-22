@@ -134,6 +134,8 @@ class BoggleTimeline(
             reactionsState = TimelineItemReactions(persistentListOf()),
             readReceiptState = TimelineItemReadReceipts(persistentListOf()),
             localSendState = null,
+            editSendState = null,
+            redactionSendState = null,
             inReplyTo = null,
             threadInfo = null,
             origin = null,

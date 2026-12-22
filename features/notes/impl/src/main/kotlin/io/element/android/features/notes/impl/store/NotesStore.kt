@@ -257,7 +257,7 @@ class NotesStore @VisibleForTesting internal constructor(private val file: File)
      * own sentence revert. If the note has moved on, the send is recorded but the change stays
      * pending for the next pass.
      */
-    fun markSent(id: String, eventId: String?, sentContentAtMillis: Long? = null) = synchronized(lock) {
+    fun markSent(id: String, eventId: String?, sentContentAtMillis: Long? = null): Unit = synchronized(lock) {
         val current = _notes.value
         val existing = current.firstOrNull { it.id == id } ?: return
         val stillTheSameContent = sentContentAtMillis == null || existing.updatedAtMillis == sentContentAtMillis
@@ -286,7 +286,7 @@ class NotesStore @VisibleForTesting internal constructor(private val file: File)
     fun setTrashed(id: String, trashed: Boolean): Note? = edit(id) { it.copy(trashed = trashed) }
 
     /** Gone for good once the observer has redacted the message. */
-    fun delete(id: String) = synchronized(lock) {
+    fun delete(id: String): Unit = synchronized(lock) {
         val current = _notes.value
         val existing = current.firstOrNull { it.id == id } ?: return
         if (existing.eventId == null) {
