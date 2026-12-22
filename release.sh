@@ -250,6 +250,18 @@ fi
 # and reachable by this point.
 MIRROR="${BUILD_ROOT}/element-x-android.git"
 if [ -d "$MIRROR" ]; then
+  # After an upstream merge the mirror lacks the new upstream objects, and the fetch below dies
+  # in upload-pack (this checkout is blobless and cannot serve them) — that silently broke the
+  # GitHub push from ~chagai.12 to .50. So first fetch the upstream release tag this version is
+  # built on straight from upstream (`origin` in the mirror), once; a no-op when already there.
+  UPSTREAM_TAG="v${VERSION%-chagai.*}"
+  if ! git -C "$MIRROR" rev-parse -q --verify "refs/tags/${UPSTREAM_TAG}" >/dev/null; then
+    if git -C "$MIRROR" fetch -q origin "refs/tags/${UPSTREAM_TAG}:refs/tags/${UPSTREAM_TAG}" 2>/dev/null; then
+      echo "  fetched upstream ${UPSTREAM_TAG} into the local bare repo"
+    else
+      echo "  WARNING: could not fetch upstream ${UPSTREAM_TAG} into the local bare repo" >&2
+    fi
+  fi
   if git -C "$MIRROR" fetch -q "$HERE" \
       "refs/heads/chagai/main:refs/heads/chagai/main" "refs/tags/*:refs/tags/*" 2>/dev/null; then
     echo "  mirrored to the local bare repo"
