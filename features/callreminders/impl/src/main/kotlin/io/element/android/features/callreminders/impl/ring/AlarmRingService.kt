@@ -261,9 +261,14 @@ class AlarmRingService : Service() {
         acquireWakeLock(settings, ringMillis + GRACE_MILLIS)
         // A call rings at full volume from the first second, like the phone's own: the reminders'
         // fade-in (10 s from 40 % by default) made an incoming call sound as if it arrived late.
-        startAudio(settings, gentle = false, asPhoneCall = asPhoneCall, fadeIn = false)
-        startVibration(settings, gentle = false, asPhoneCall = asPhoneCall)
-        IncomingRinger.trace("sound-on", ring, "as=${if (asPhoneCall) "phone-call(ringtone, ring volume)" else "alarm-tone"}")
+        // chagai.52: "Vibrate only" for calls — the call screen and vibration, no ringtone.
+        if (!ring.vibrateOnly) startAudio(settings, gentle = false, asPhoneCall = asPhoneCall, fadeIn = false)
+        startVibration(settings, gentle = false, asPhoneCall = asPhoneCall, force = ring.vibrateOnly)
+        IncomingRinger.trace(
+            "sound-on",
+            ring,
+            "as=${if (ring.vibrateOnly) "vibrate-only" else if (asPhoneCall) "phone-call(ringtone, ring volume)" else "alarm-tone"}",
+        )
         handler.postDelayed(
             {
                 val started = ringingIncoming ?: return@postDelayed
@@ -307,11 +312,11 @@ class AlarmRingService : Service() {
             if (ringingReminderId == null) stopSelf()
             return
         }
-        if (player != null) return
+        if (player != null || (ring.vibrateOnly && vibrator != null)) return
         val settings = CallReminderSettings.get(this)
         val asPhoneCall = IncomingRingDecider.ringsLikePhoneCall(ring.kind)
-        startAudio(settings, gentle = false, asPhoneCall = asPhoneCall, fadeIn = false)
-        startVibration(settings, gentle = false, asPhoneCall = asPhoneCall)
+        if (!ring.vibrateOnly) startAudio(settings, gentle = false, asPhoneCall = asPhoneCall, fadeIn = false)
+        startVibration(settings, gentle = false, asPhoneCall = asPhoneCall, force = ring.vibrateOnly)
         IncomingRinger.trace("sound-resumed", ring)
     }
 
@@ -464,8 +469,9 @@ class AlarmRingService : Service() {
     // ----------------------------------------------------------------------------------------
     // vibration and light
     // ----------------------------------------------------------------------------------------
-    private fun startVibration(settings: CallReminderSettings, gentle: Boolean, asPhoneCall: Boolean = false) {
-        if (!settings.vibrate) return
+    /** [force]: vibrate even when the reminders' own "Vibrate" is off (a "Vibrate only" call must vibrate). */
+    private fun startVibration(settings: CallReminderSettings, gentle: Boolean, asPhoneCall: Boolean = false, force: Boolean = false) {
+        if (!settings.vibrate && !force) return
         val device = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             getSystemService<VibratorManager>()?.defaultVibrator
         } else {

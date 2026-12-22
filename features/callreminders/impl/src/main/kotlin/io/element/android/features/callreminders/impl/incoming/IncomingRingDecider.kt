@@ -18,8 +18,13 @@ import io.element.android.features.callreminders.impl.remote.RemoteRing
  *    [RemoteRing]), never anything older than [MAX_AGE_MILLIS] — a push that sat in Doze for an
  *    hour must not ring for a visitor who left long ago. A late message still gets its ordinary
  *    notification; only the ring is skipped.
- * 2. A bridge's call notice rings — in any chat — when the bridged-calls switch is on (see
- *    [isCallNotice] for every bridge's wording).
+ * 2. A bridge's call notice (see [isCallNotice] for every bridge's wording) **never** rings in a
+ *    chat set to "Never ring for calls here", nor — while "Muted chats don't ring for calls" is on —
+ *    in a chat muted or set to mentions only (chagai.52). Otherwise it rings — in any chat — when
+ *    the bridged-calls switch is on, unless Android's Do Not Disturb would block a call
+ *    ([Settings.dndAllowsCalls]); with "Vibrate only" it shows the call screen but only vibrates.
+ *    All of these only skip the ring: the ordinary notification stays, except in a muted chat
+ *    ([hidesNotification]).
  * 3. Any other message rings only in a chat the user set to "Ring like a call". In such a chat the
  *    callbot's messages read as a website visitor; anyone else's as a message.
  */
@@ -58,12 +63,25 @@ object IncomingRingDecider {
         val body: String?,
         val linkUrl: String?,
         val timestampMillis: Long,
+        /** The chat's own notification setting on this account; null = the default (not chosen for this chat). */
+        val chatMode: ChatMode? = null,
     )
+
+    /** A chat's user-chosen notification setting, as far as ringing cares. */
+    enum class ChatMode { AllMessages, MentionsOnly, Muted }
 
     data class Settings(
         val ringingRooms: Set<String>,
         val bridgedCallsRing: Boolean,
         val callbotUserId: String,
+        /** Chats set to "Never ring for calls here". */
+        val neverRingCallRooms: Set<String> = emptySet(),
+        /** "Muted chats don't ring for calls" (default on). */
+        val mutedChatsDontRing: Boolean = true,
+        /** "Vibrate only" for bridged calls: call screen + vibration, no ringtone. */
+        val callsVibrateOnly: Boolean = false,
+        /** False while Android's Do Not Disturb would silence a phone call from this app. */
+        val dndAllowsCalls: Boolean = true,
     )
 
     fun isBridgedCallNotice(body: String?): Boolean = body != null && CALL_NOTICE.containsMatchIn(body)
@@ -83,15 +101,41 @@ object IncomingRingDecider {
         // A timestamp of 0 means "unknown"; better to ring than to drop a real visitor.
         if (message.timestampMillis > 0 && nowMillis - message.timestampMillis > MAX_AGE_MILLIS) return null
 
-        if (settings.bridgedCallsRing && isCallNotice(message.senderId, message.body)) {
-            val bridge = bridgeOf(message.senderId, message.body)
-            return message.toRing(IncomingRing.Kind.BridgedCall, bridge = bridge, link = null)
-                .copy(appLink = bridge?.chatLink(message.senderId, groupCall = isGroupCall(message.body)))
+        if (isCallNotice(message.senderId, message.body)) {
+            // chagai.52: a call this chat should not ring for stays a plain notification —
+            // whatever else the chat is set to ("Ring like a call" included).
+            if (message.roomId in settings.neverRingCallRooms) return null
+            if (isQuietChat(message, settings)) return null
+            if (settings.bridgedCallsRing) {
+                if (!settings.dndAllowsCalls) return null
+                val bridge = bridgeOf(message.senderId, message.body)
+                return message.toRing(IncomingRing.Kind.BridgedCall, bridge = bridge, link = null)
+                    .copy(
+                        appLink = bridge?.chatLink(message.senderId, groupCall = isGroupCall(message.body)),
+                        vibrateOnly = settings.callsVibrateOnly,
+                    )
+            }
         }
         if (message.roomId !in settings.ringingRooms) return null
         val kind = if (message.senderId == settings.callbotUserId) IncomingRing.Kind.WebsiteVisitor else IncomingRing.Kind.ChatMessage
         return message.toRing(kind, bridge = null, link = message.linkUrl)
     }
+
+    private fun isQuietChat(message: Message, settings: Settings) =
+        settings.mutedChatsDontRing && (message.chatMode == ChatMode.Muted || message.chatMode == ChatMode.MentionsOnly)
+
+    /**
+     * Should the ordinary notification for [message] be left out too (chagai.52)? Only for a
+     * bridge's call notice in a **muted** chat while "Muted chats don't ring for calls" is on: the
+     * server pushes call notices even from muted chats (so they could ring), and once the app
+     * decides not to ring, the chat behaves like any muted chat — nothing on screen. A chat set to
+     * mentions only keeps its ordinary notification.
+     */
+    fun hidesNotification(message: Message, settings: Settings): Boolean =
+        message.senderId != message.sessionUserId &&
+            settings.mutedChatsDontRing &&
+            message.chatMode == ChatMode.Muted &&
+            isCallNotice(message.senderId, message.body)
 
     /** What the push itself says: no text, no sender — only where and which event. */
     data class Push(
@@ -167,6 +211,7 @@ object IncomingRingDecider {
         bridge = next.bridge ?: current.bridge,
         appLink = next.appLink ?: current.appLink,
         detail = next.detail ?: current.detail,
+        vibrateOnly = if (next.early) current.vibrateOnly else next.vibrateOnly,
     )
 
     /**

@@ -686,7 +686,12 @@ object IncomingRinger {
         )
         // The fallback (the notification itself rings): a call rings on the ringtone channel, at
         // the ring volume; a chat set to ring keeps the loud alarm channel.
-        val loudChannel = if (IncomingRingDecider.ringsLikePhoneCall(ring.kind)) ensureCallFallbackChannel(context) else CallReminderNotifications.CHANNEL_LOUD
+        // chagai.52: a "Vibrate only" call vibrates on its own channel, no sound.
+        val loudChannel = when {
+            ring.vibrateOnly -> ensureCallVibrateChannel(context)
+            IncomingRingDecider.ringsLikePhoneCall(ring.kind) -> ensureCallFallbackChannel(context)
+            else -> CallReminderNotifications.CHANNEL_LOUD
+        }
         val builder = NotificationCompat.Builder(
             context,
             if (silent) CallReminderNotifications.CHANNEL_RING else loudChannel,
@@ -819,6 +824,24 @@ object IncomingRinger {
         return CHANNEL_CALL_FALLBACK
     }
 
+    /** The fallback ring of a "Vibrate only" call (chagai.52): vibration, no sound. */
+    private fun ensureCallVibrateChannel(context: Context): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return CallReminderNotifications.CHANNEL_LOUD
+        val manager = context.getSystemService<NotificationManager>() ?: return CallReminderNotifications.CHANNEL_LOUD
+        if (manager.getNotificationChannel(CHANNEL_CALL_VIBRATE) == null) {
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_CALL_VIBRATE, context.getString(R.string.incoming_ring_channel_call_vibrate), NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = context.getString(R.string.incoming_ring_channel_call_vibrate_description)
+                    setSound(null, null)
+                    enableVibration(true)
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                }
+            )
+        }
+        return CHANNEL_CALL_VIBRATE
+    }
+
+    const val CHANNEL_CALL_VIBRATE = "incoming_ring_call_vibrate"
     const val CHANNEL_CALL_FALLBACK = "incoming_ring_call"
     private const val DEADLINE_GRACE_MILLIS = 3_000L
     private const val TAG = "IncomingRing"

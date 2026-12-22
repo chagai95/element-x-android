@@ -365,6 +365,21 @@ private fun IncomingRingSection(
             checked = settings.bridgedCallsRing,
             onChange = { onChange(settings.copy(bridgedCallsRing = it)) },
         )
+        // chagai.52: calls in muted / mentions-only chats don't ring (default on).
+        SwitchRow(
+            title = stringResource(R.string.incoming_ring_setting_muted_chats),
+            subtitle = stringResource(R.string.incoming_ring_setting_muted_chats_subtitle),
+            checked = settings.mutedChatsDontRing,
+            onChange = { onChange(settings.copy(mutedChatsDontRing = it)) },
+        )
+        // chagai.52: Ring / Vibrate only for bridged calls. Tap to switch, like the WhatsApp row.
+        ListItem(
+            supportingContent = {
+                Text(stringResource(if (settings.callsVibrateOnly) R.string.incoming_ring_alert_vibrate else R.string.incoming_ring_alert_ring))
+            },
+            onClick = { onChange(settings.copy(callsVibrateOnly = !settings.callsVibrateOnly)) },
+            content = { Text(stringResource(R.string.incoming_ring_setting_alert)) },
+        )
         // Fork: which WhatsApp "Open WhatsApp" (and wa.me links) opens. Tap to switch.
         ListItem(
             supportingContent = {
@@ -377,6 +392,15 @@ private fun IncomingRingSection(
             supportingContent = { Text(stringResource(R.string.incoming_ring_setting_test_subtitle)) },
             onClick = onTestCallScreen,
             content = { Text(stringResource(R.string.incoming_ring_setting_test)) },
+        )
+        ListItem(
+            content = {
+                Text(
+                    text = stringResource(R.string.incoming_ring_setting_dnd_note),
+                    style = ElementTheme.typography.fontBodySmRegular,
+                    color = ElementTheme.colors.textSecondary,
+                )
+            },
         )
     }
 }
@@ -416,6 +440,10 @@ data class CallRemindersSettingsState(
     val bridgedCallsRing: Boolean = true,
     /** Stored in RoomRingModes too: WhatsApp calls open in WhatsApp Business (default) or WhatsApp. */
     val whatsAppBusiness: Boolean = true,
+    /** Stored in RoomRingModes too (chagai.52): calls in muted / mentions-only chats don't ring. */
+    val mutedChatsDontRing: Boolean = true,
+    /** Stored in RoomRingModes too (chagai.52): bridged calls vibrate instead of ringing. */
+    val callsVibrateOnly: Boolean = false,
     /** Read from the system, not stored: whether the Do Not Disturb grant is in place. */
     val hasDoNotDisturbAccess: Boolean = false,
 ) {
