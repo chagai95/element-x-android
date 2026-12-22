@@ -172,6 +172,16 @@ class IncomingVerificationRequestObserverTest {
             },
             analyticsService = FakeAnalyticsService(),
             appMigrationRunner = FakeAppMigrationRunner(),
+            // Fork (Matrix Chat): our session observers
+            callReminderSessionObserverFactory = io.element.android.appnav.session.FakeCallReminderSessionObserver.Factory(),
+            notesSessionObserverFactory = io.element.android.appnav.session.FakeNotesSessionObserver.Factory(),
+            pushSessionObserverFactory = io.element.android.libraries.push.api.chagai.PushSessionObserver.Factory { _, _ ->
+                io.element.android.libraries.push.api.chagai.PushSessionObserver {}
+            },
+            transcribeTranslateSessionObserverFactory =
+                io.element.android.features.transcribetranslate.api.TranscribeTranslateSessionObserver.Factory { _, _ ->
+                    io.element.android.features.transcribetranslate.api.TranscribeTranslateSessionObserver {}
+                },
         )
     }
 

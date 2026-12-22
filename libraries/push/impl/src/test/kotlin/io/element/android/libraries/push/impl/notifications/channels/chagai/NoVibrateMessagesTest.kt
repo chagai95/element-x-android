@@ -45,6 +45,7 @@ class NoVibrateMessagesTest : RobolectricTest() {
         context = RuntimeEnvironment.getApplication(),
         enterpriseService = FakeEnterpriseService(),
         appPreferencesStore = InMemoryAppPreferencesStore(messageSound = NotificationSound.ElementDefault),
+        coroutineDispatchers = io.element.android.libraries.core.coroutine.CoroutineDispatchers.Default,
     )
 
     @Test

@@ -11,6 +11,7 @@ package io.element.android.features.login.impl.accountprovider
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import io.element.android.features.enterprise.test.FakeEnterpriseService
+import io.element.android.libraries.matrix.api.accountprovider.defaultAccountProvider
 import io.element.android.libraries.matrix.api.accountprovider.AccountProvider
 import io.element.android.libraries.matrix.api.accountprovider.matrixOrgAccountProvider
 import io.element.android.libraries.matrix.test.accountprovider.anAccountProviderManaged
@@ -28,7 +29,7 @@ class AccountProviderDataSourceTest {
     fun `present - initial state - matrix org is the default when nothing is configured`() = runTest {
         val sut = anAccountProviderDataSource()
         sut.flow.test {
-            assertThat(awaitItem()).isEqualTo(matrixOrgAccountProvider)
+            assertThat(awaitItem()).isEqualTo(defaultAccountProvider) // Fork (Matrix Chat)
         }
     }
 
@@ -50,11 +51,11 @@ class AccountProviderDataSourceTest {
     fun `present - user change and reset`() = runTest {
         val sut = anAccountProviderDataSource()
         sut.flow.test {
-            assertThat(awaitItem()).isEqualTo(matrixOrgAccountProvider)
+            assertThat(awaitItem()).isEqualTo(defaultAccountProvider)
             sut.setAccountProvider(AccountProvider.Generic("https://example.com"))
             assertThat(awaitItem()).isEqualTo(AccountProvider.Generic("https://example.com"))
             sut.reset()
-            assertThat(awaitItem()).isEqualTo(matrixOrgAccountProvider)
+            assertThat(awaitItem()).isEqualTo(defaultAccountProvider)
         }
     }
 
@@ -62,13 +63,13 @@ class AccountProviderDataSourceTest {
     fun `present - set url and reset`() = runTest {
         val sut = anAccountProviderDataSource()
         sut.flow.test {
-            assertThat(awaitItem()).isEqualTo(matrixOrgAccountProvider)
+            assertThat(awaitItem()).isEqualTo(defaultAccountProvider)
             sut.setUrl(url = "https://example.com")
             assertThat(awaitItem()).isEqualTo(
                 AccountProvider.Generic("https://example.com")
             )
             sut.reset()
-            assertThat(awaitItem()).isEqualTo(matrixOrgAccountProvider)
+            assertThat(awaitItem()).isEqualTo(defaultAccountProvider)
         }
     }
 
