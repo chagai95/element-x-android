@@ -83,6 +83,8 @@ class CallRemindersActivity : AppCompatActivity() {
                             .copy(
                                 bridgedCallsRing = RoomRingModes.get(this@CallRemindersActivity).bridgedCallsRing,
                                 whatsAppBusiness = RoomRingModes.get(this@CallRemindersActivity).whatsAppBusiness,
+                                mutedChatsDontRing = RoomRingModes.get(this@CallRemindersActivity).mutedChatsDontRing,
+                                callsVibrateOnly = RoomRingModes.get(this@CallRemindersActivity).callsVibrateOnly,
                             )
                     )
                 }
@@ -107,6 +109,8 @@ class CallRemindersActivity : AppCompatActivity() {
                         settings.apply(changed)
                         RoomRingModes.get(this).bridgedCallsRing = changed.bridgedCallsRing
                         RoomRingModes.get(this).whatsAppBusiness = changed.whatsAppBusiness
+                        RoomRingModes.get(this).mutedChatsDontRing = changed.mutedChatsDontRing
+                        RoomRingModes.get(this).callsVibrateOnly = changed.callsVibrateOnly
                         settingsState = changed
                         // Channels remember their Do Not Disturb bypass from creation time, so a
                         // freshly granted permission has to be pushed into them.

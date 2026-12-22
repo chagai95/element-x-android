@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 class RoomRingModes private constructor(private val prefs: SharedPreferences) {
     private val _ringingRooms = MutableStateFlow(read())
+    private val _neverRingCallRooms = MutableStateFlow(prefs.getStringSet(KEY_NEVER_RING_CALL_ROOMS, null)?.toSet().orEmpty())
 
     /** Room ids currently set to "Ring like a call". */
     val ringingRooms: StateFlow<Set<String>> = _ringingRooms.asStateFlow()
@@ -38,6 +39,36 @@ class RoomRingModes private constructor(private val prefs: SharedPreferences) {
         prefs.edit { putStringSet(KEY_ROOMS, next) }
         _ringingRooms.value = next
     }
+
+    /**
+     * Rooms set to **"Never ring for calls here"** (chagai.52): a bridge's "Incoming call" notice
+     * in such a chat never brings up the call screen — it stays an ordinary notification. Only
+     * call notices; ordinary messages are untouched (and "Ring like a call" still rings for them).
+     */
+    val neverRingCallRooms: StateFlow<Set<String>> = _neverRingCallRooms.asStateFlow()
+
+    fun setNeverRingForCalls(roomId: String, never: Boolean) {
+        val next = if (never) _neverRingCallRooms.value + roomId else _neverRingCallRooms.value - roomId
+        prefs.edit { putStringSet(KEY_NEVER_RING_CALL_ROOMS, next) }
+        _neverRingCallRooms.value = next
+    }
+
+    /**
+     * Calls in a chat **muted** (or set to "Mentions and keywords only") on this account do not
+     * ring (chagai.52). On by default. Muted: no notification either, as for any message there;
+     * mentions only: an ordinary notification.
+     */
+    var mutedChatsDontRing: Boolean
+        get() = prefs.getBoolean(KEY_MUTED_CHATS_DONT_RING, true)
+        set(value) = prefs.edit { putBoolean(KEY_MUTED_CHATS_DONT_RING, value) }
+
+    /**
+     * A bridged call shows the call screen but **only vibrates**, no ringtone (chagai.52). Off
+     * (= ring) by default.
+     */
+    var callsVibrateOnly: Boolean
+        get() = prefs.getBoolean(KEY_CALLS_VIBRATE_ONLY, false)
+        set(value) = prefs.edit { putBoolean(KEY_CALLS_VIBRATE_ONLY, value) }
 
     /**
      * Show the call screen for "Incoming call. Use the WhatsApp app to answer." and its siblings
@@ -90,6 +121,9 @@ class RoomRingModes private constructor(private val prefs: SharedPreferences) {
         private const val KEY_BRIDGED_CALLS = "bridged_calls_ring"
         private const val KEY_WHATSAPP_BUSINESS = "whatsapp_business"
         private const val KEY_EARLY_RING = "early_ring"
+        private const val KEY_NEVER_RING_CALL_ROOMS = "never_ring_call_rooms"
+        private const val KEY_MUTED_CHATS_DONT_RING = "muted_chats_dont_ring"
+        private const val KEY_CALLS_VIBRATE_ONLY = "calls_vibrate_only"
         private const val KEY_LABEL_PREFIX = "label:"
         private const val KEY_WEBSITE_PREFIX = "website:"
 

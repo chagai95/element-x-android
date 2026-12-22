@@ -15,6 +15,7 @@ import dev.zacsweers.metro.ContributesBinding
 import io.element.android.libraries.di.annotations.AppCoroutineScope
 import io.element.android.libraries.di.annotations.ApplicationContext
 import io.element.android.libraries.push.impl.notifications.DefaultNotificationDrawerManager
+import io.element.android.libraries.push.impl.notifications.chagai.ChatNotificationMode
 import io.element.android.libraries.push.impl.notifications.chagai.EarlyRing
 import io.element.android.libraries.push.impl.notifications.chagai.InProcessHandOff
 import io.element.android.libraries.push.impl.notifications.model.NotifiableEvent
@@ -36,6 +37,8 @@ class DefaultOnNotifiableEventReceived(
     private val coroutineScope: CoroutineScope,
     // Fork (Matrix Chat, chagai.21): see EarlyRing.
     private val earlyRing: EarlyRing,
+    // Fork (Matrix Chat, chagai.52): a chat's own notification mode, for "muted chats don't ring for calls".
+    private val chatNotificationMode: ChatNotificationMode,
 ) : OnNotifiableEventReceived {
     override fun onNotifiableEventsReceived(notifiableEvents: List<NotifiableEvent>) {
         coroutineScope.launch {
@@ -47,8 +50,10 @@ class DefaultOnNotifiableEventReceived(
             // Fork: every incoming message is also offered to the "ring like a call" screen, which
             // decides on its own (per-chat setting, bridged "Incoming call" notices). The normal
             // notification below is posted regardless — it is what remains after the ring.
-            rest.forEach(::offerToIncomingRing)
-            defaultNotificationDrawerManager.onNotifiableEventsReceived(rest.filter { it !is NotifiableRingingCallEvent })
+            // chagai.52: it may also answer "leave this one's notification out" (a call notice in a
+            // muted chat, which the server pushes so it *could* ring).
+            val hidden = rest.filter { offerToIncomingRing(it) }.toSet()
+            defaultNotificationDrawerManager.onNotifiableEventsReceived(rest.filter { it !is NotifiableRingingCallEvent && it !in hidden })
         }
     }
 
@@ -80,35 +85,44 @@ class DefaultOnNotifiableEventReceived(
      * Fork: same explicit-broadcast hand-over as [dispatchRemoteRing], to `IncomingRingReceiver`
      * in callreminders/impl. **The literals mirror that receiver — change one, change the other.**
      */
-    private fun offerToIncomingRing(event: NotifiableEvent) {
+    private suspend fun offerToIncomingRing(event: NotifiableEvent): Boolean {
         val message = event as? NotifiableMessageEvent
         if (message == null || message.outGoingMessage || message.isUpdated || message.isRedacted ||
             message.senderId.value == message.sessionId.value) {
             // chagai.21: not an incoming message after all — stops an early ring for this event.
             earlyRing.notARing(event.eventId.value)
-            return
+            return false
         }
-        InProcessHandOff.deliver(
-            context,
-            INCOMING_RING_RECEIVER,
-            Intent(INCOMING_RING_ACTION).apply {
-                putExtra("body", message.body)
-                putExtra("room_id", message.roomId.value)
-                putExtra("room_name", message.roomName)
-                putExtra("event_id", message.eventId.value)
-                putExtra("sender_id", message.senderId.value)
-                putExtra("sender_name", message.senderDisambiguatedDisplayName)
-                putExtra("session_user_id", message.sessionId.value)
-                putExtra("timestamp", message.timestamp)
-                putExtra("link_url", message.linkUrl)
-            }
-        )
+        val intent = Intent(INCOMING_RING_ACTION).apply {
+            putExtra("body", message.body)
+            putExtra("room_id", message.roomId.value)
+            putExtra("room_name", message.roomName)
+            putExtra("event_id", message.eventId.value)
+            putExtra("sender_id", message.senderId.value)
+            putExtra("sender_name", message.senderDisambiguatedDisplayName)
+            putExtra("session_user_id", message.sessionId.value)
+            putExtra("timestamp", message.timestamp)
+            putExtra("link_url", message.linkUrl)
+        }
+        // chagai.52: only looked up for a likely call notice — every other message rings (or not)
+        // exactly as before, without waiting on the SDK.
+        if (mayBeCallNotice(message.body)) {
+            chatNotificationMode.chosenMode(message.sessionId, message.roomId)?.let { intent.putExtra("room_notification_mode", it) }
+        }
+        InProcessHandOff.deliver(context, INCOMING_RING_RECEIVER, intent)
+        // Written by IncomingRingReceiver on this same intent (in-process, synchronous).
+        return intent.getBooleanExtra("hide_notification", false)
     }
+
+    /** Cheap pre-check, deliberately loose; the call-reminders module decides for real. */
+    private fun mayBeCallNotice(body: String?): Boolean =
+        body != null && CALL_WORD.containsMatchIn(body)
 
     private companion object {
         const val INCOMING_RING_ACTION = "website.chagai.matrixchat.INCOMING_MESSAGE"
         const val INCOMING_RING_RECEIVER = "io.element.android.features.callreminders.impl.incoming.IncomingRingReceiver"
         const val REMOTE_RING_MARKER = "📞 RING: "
+        val CALL_WORD = Regex("""\bcall\b""", RegexOption.IGNORE_CASE)
         const val REMOTE_RING_ACTION = "website.chagai.matrixchat.REMOTE_RING"
         const val REMOTE_RING_RECEIVER = "io.element.android.features.callreminders.impl.receivers.RemoteRingReceiver"
     }

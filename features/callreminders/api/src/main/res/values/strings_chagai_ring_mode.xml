@@ -12,5 +12,7 @@
     <string name="room_ring_mode_ring">Ring like a call</string>
     <string name="room_ring_mode_ring_description">A new message rings full screen, even on the lock screen, for up to %1$d seconds. Open link or Dismiss stops it.</string>
     <string name="room_ring_mode_ring_description_website">When someone on the website wants to talk, the phone rings full screen for up to %1$d seconds. Swipe to open the call link, or dismiss.</string>
+    <string name="room_ring_mode_never_ring_calls">Never ring for calls here</string>
+    <string name="room_ring_mode_never_ring_calls_description">A WhatsApp, Telegram, Signal or other bridged call in this chat shows a normal notification, no call screen and no ringing.</string>
     <string name="room_ring_mode_footnote">Only on this phone. Uses the alarm tone and volume from Call reminders settings; your own messages never ring.</string>
 </resources>

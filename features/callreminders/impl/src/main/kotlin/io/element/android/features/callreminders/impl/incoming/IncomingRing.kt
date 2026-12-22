@@ -49,6 +49,8 @@ data class IncomingRing(
      * browser. Shown under the subtitle on the call screen and in the expanded notification.
      */
     val detail: String? = null,
+    /** chagai.52, "Vibrate only" for calls: the call screen and vibration, no ringtone. */
+    val vibrateOnly: Boolean = false,
 ) {
     enum class Kind {
         /** The website's callbot: "someone is on chagai.website and wants to talk". */
@@ -78,6 +80,7 @@ data class IncomingRing(
         putExtra(X_AT, receivedAtMillis)
         putExtra(X_EARLY, early)
         putExtra(X_DETAIL, detail)
+        putExtra(X_VIBRATE_ONLY, vibrateOnly)
     }
 
     companion object {
@@ -94,6 +97,7 @@ data class IncomingRing(
         private const val X_AT = "incoming_ring_at"
         private const val X_EARLY = "incoming_ring_early"
         private const val X_DETAIL = "incoming_ring_detail"
+        private const val X_VIBRATE_ONLY = "incoming_ring_vibrate_only"
 
         fun readFrom(intent: Intent?): IncomingRing? {
             intent ?: return null
@@ -113,6 +117,7 @@ data class IncomingRing(
                 receivedAtMillis = intent.getLongExtra(X_AT, 0L),
                 early = intent.getBooleanExtra(X_EARLY, false),
                 detail = intent.getStringExtra(X_DETAIL),
+                vibrateOnly = intent.getBooleanExtra(X_VIBRATE_ONLY, false),
             )
         }
     }

@@ -28,6 +28,14 @@
     <string name="incoming_ring_channel_missed">Missed website visitors and calls</string>
     <string name="incoming_ring_channel_call">Website visitors and calls (when the ring service cannot start)</string>
     <string name="incoming_ring_channel_call_description">Rings with the phone\'s ringtone at the ring volume. Only used when Android refuses to start the normal ring.</string>
+    <string name="incoming_ring_channel_call_vibrate">Calls set to vibrate only (when the ring service cannot start)</string>
+    <string name="incoming_ring_channel_call_vibrate_description">Vibrates without sound. Only used when Android refuses to start the normal ring.</string>
+    <string name="incoming_ring_setting_muted_chats">Muted chats don\'t ring for calls</string>
+    <string name="incoming_ring_setting_muted_chats_subtitle">A call in a chat you muted shows nothing, like any message there. In a chat set to mentions only it shows a normal notification. No call screen in either.</string>
+    <string name="incoming_ring_setting_alert">When a call comes in</string>
+    <string name="incoming_ring_alert_ring">Ring (tap to switch to vibrate only)</string>
+    <string name="incoming_ring_alert_vibrate">Vibrate only, no ringtone (tap to switch to ring)</string>
+    <string name="incoming_ring_setting_dnd_note">Do Not Disturb: when it would block a phone call, these calls don\'t ring either; you get the normal notification. To be called anyway, allow "calls from anyone" in Do Not Disturb. To stop calls in one chat: open the chat → Notifications → Never ring for calls here.</string>
     <string name="incoming_ring_channel_missed_description">What is left on screen when a "ring like a call" was not answered.</string>
     <string name="incoming_ring_settings_title">Calls and website visitors</string>
     <string name="incoming_ring_setting_bridged">Ring for WhatsApp, Telegram, Signal and other bridged calls</string>

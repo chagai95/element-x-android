@@ -27,7 +27,7 @@ import io.element.android.libraries.designsystem.theme.components.ListItem
 import io.element.android.libraries.designsystem.theme.components.Text
 
 /**
- * "Notify / Ring like a call" for one chat, shown at the bottom of the room's notification
+ * "Notify / Ring like a call" and "Never ring for calls here" for one chat, shown at the bottom of the room's notification
  * settings.
  *
  * Self-contained (reads and writes [RoomRingModes] itself) so the upstream screen needs exactly
@@ -44,16 +44,26 @@ fun RoomRingModeSection(
     modifier: Modifier = Modifier,
 ) {
     if (LocalInspectionMode.current) {
-        RoomRingModeSectionContent(ringLikeACall = true, isWebsiteRoom = isWebsiteRoom, onSelect = {}, modifier = modifier)
+        RoomRingModeSectionContent(
+            ringLikeACall = true,
+            isWebsiteRoom = isWebsiteRoom,
+            neverRingForCalls = false,
+            onSelect = {},
+            onNeverRingForCalls = {},
+            modifier = modifier,
+        )
         return
     }
     val context = LocalContext.current
     val modes = remember(context) { RoomRingModes.get(context) }
     val rooms by modes.ringingRooms.collectAsState()
+    val neverRingRooms by modes.neverRingCallRooms.collectAsState()
     RoomRingModeSectionContent(
         ringLikeACall = roomId in rooms,
         isWebsiteRoom = isWebsiteRoom,
+        neverRingForCalls = roomId in neverRingRooms,
         onSelect = { modes.setRingLikeACall(roomId, it) },
+        onNeverRingForCalls = { modes.setNeverRingForCalls(roomId, it) },
         modifier = modifier,
     )
 }
@@ -62,7 +72,9 @@ fun RoomRingModeSection(
 private fun RoomRingModeSectionContent(
     ringLikeACall: Boolean,
     isWebsiteRoom: Boolean,
+    neverRingForCalls: Boolean,
     onSelect: (Boolean) -> Unit,
+    onNeverRingForCalls: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     PreferenceCategory(
@@ -88,6 +100,13 @@ private fun RoomRingModeSectionContent(
             trailingContent = ListItemContent.RadioButton(selected = ringLikeACall),
             onClick = { onSelect(true) },
         )
+        // chagai.52: a bridge's "Incoming call" notice in this chat never rings (a normal notification only).
+        ListItem(
+            content = { Text(stringResource(R.string.room_ring_mode_never_ring_calls)) },
+            supportingContent = { Text(stringResource(R.string.room_ring_mode_never_ring_calls_description)) },
+            trailingContent = ListItemContent.Switch(checked = neverRingForCalls),
+            onClick = { onNeverRingForCalls(!neverRingForCalls) },
+        )
         Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
             Text(
                 text = stringResource(R.string.room_ring_mode_footnote),
@@ -102,7 +121,7 @@ private fun RoomRingModeSectionContent(
 @Composable
 internal fun RoomRingModeSectionPreview() = ElementPreview {
     Column {
-        RoomRingModeSectionContent(ringLikeACall = true, isWebsiteRoom = true, onSelect = {})
-        RoomRingModeSectionContent(ringLikeACall = false, isWebsiteRoom = false, onSelect = {})
+        RoomRingModeSectionContent(ringLikeACall = true, isWebsiteRoom = true, neverRingForCalls = false, onSelect = {}, onNeverRingForCalls = {})
+        RoomRingModeSectionContent(ringLikeACall = false, isWebsiteRoom = false, neverRingForCalls = true, onSelect = {}, onNeverRingForCalls = {})
     }
 }

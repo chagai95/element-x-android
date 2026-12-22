@@ -56,14 +56,27 @@ class IncomingRingReceiver : BroadcastReceiver() {
             body = intent.getStringExtra("body"),
             linkUrl = intent.getStringExtra("link_url"),
             timestampMillis = intent.getLongExtra("timestamp", 0L),
+            chatMode = chatModeOf(intent.getStringExtra(EXTRA_ROOM_NOTIFICATION_MODE)),
         )
+        val settings = IncomingRingDecider.Settings(
+            ringingRooms = modes.ringingRooms.value,
+            bridgedCallsRing = modes.bridgedCallsRing,
+            callbotUserId = ChagaiConfig.CALLBOT_USER_ID,
+            neverRingCallRooms = modes.neverRingCallRooms.value,
+            mutedChatsDontRing = modes.mutedChatsDontRing,
+            callsVibrateOnly = modes.callsVibrateOnly,
+            dndAllowsCalls = CallDoNotDisturb.allowsCalls(context),
+        )
+        // chagai.52: a call notice in a muted chat is left out of the notifications too. The push
+        // module reads this back from the very intent it handed over (in-process, synchronous —
+        // see InProcessHandOff); on the broadcast fallback nobody reads it and the notice shows.
+        if (IncomingRingDecider.hidesNotification(message, settings)) {
+            intent.putExtra(EXTRA_HIDE_NOTIFICATION, true)
+            Timber.tag("IncomingRing").d("Call notice in a muted chat %s: no ring, no notification", message.roomId)
+        }
         val ring = IncomingRingDecider.decide(
             message = message,
-            settings = IncomingRingDecider.Settings(
-                ringingRooms = modes.ringingRooms.value,
-                bridgedCallsRing = modes.bridgedCallsRing,
-                callbotUserId = ChagaiConfig.CALLBOT_USER_ID,
-            ),
+            settings = settings,
             nowMillis = System.currentTimeMillis(),
         )
         if (ring != null && ring.kind != IncomingRing.Kind.BridgedCall) {
@@ -111,6 +124,19 @@ class IncomingRingReceiver : BroadcastReceiver() {
     }
 
     companion object {
+        /** The chat's own notification mode (upstream `RoomNotificationMode` name), only when chosen for that chat. */
+        const val EXTRA_ROOM_NOTIFICATION_MODE = "room_notification_mode"
+
+        /** Set by [onMessage] on the intent it was handed: leave this message's notification out. */
+        const val EXTRA_HIDE_NOTIFICATION = "hide_notification"
+
+        fun chatModeOf(mode: String?): IncomingRingDecider.ChatMode? = when (mode) {
+            "ALL_MESSAGES" -> IncomingRingDecider.ChatMode.AllMessages
+            "MENTIONS_AND_KEYWORDS_ONLY" -> IncomingRingDecider.ChatMode.MentionsOnly
+            "MUTE" -> IncomingRingDecider.ChatMode.Muted
+            else -> null
+        }
+
         const val ACTION_INCOMING_MESSAGE = "website.chagai.matrixchat.INCOMING_MESSAGE"
         const val ACTION_PUSH_RECEIVED = "website.chagai.matrixchat.PUSH_RECEIVED"
         const val ACTION_NOT_A_RING = "website.chagai.matrixchat.NOT_A_RING"
