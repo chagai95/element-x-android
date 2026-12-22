@@ -2,6 +2,10 @@
 
 Changes made in this fork, newest first.
 
+## 26.12.3-chagai.52 — 2026-12-22
+
+- Calls: muted chats no longer ring for calls (switch, on by default); Ring or Vibrate only for calls; per-chat Never ring for calls here; calls respect Do Not Disturb
+
 ## 26.12.3-chagai.51 — 2026-12-22
 
 - Based on Element X 26.12.3 (was 26.09.4): three months of upstream fixes and features; all Matrix Chat features kept
